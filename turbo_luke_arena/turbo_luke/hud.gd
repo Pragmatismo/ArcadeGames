@@ -1,21 +1,65 @@
 extends Control
+## Everything drawn over the picture. Teal is Luke, gold is information, pink and red are trouble.
+
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
 const C = preload("controls.gd")
 const INK := Color("170c2b")
 const CREAM := Color("fff3d6")
+const RED := Color("ff2f5a")
+const BIG = preload("art/fonts/Kanit-BlackItalic.ttf")
+const SMALL = preload("art/fonts/Kanit-SemiBold.ttf")
+const SCRIPT = preload("art/fonts/MrDafoe-Regular.ttf")
+const NAMES := {"GEMMA": "Gasoline Gemma", "CHARLIE": "Carburetor Charlie", "COMMAND": "Stella, Turbo Command", "LUKE": "Turbo Luke"}
+const TINTS := {"GEMMA": Color("ff2f8a"), "CHARLIE": Color("ff8a2a"), "COMMAND": Color("35e6d5"), "LUKE": Color("35e6d5")}
+## Where the face is in each portrait, as a square: left, top, size (0 to 1 of the width)
+const CROPS := {"stella": Rect2(0.16, 0.02, 0.74, 0.74), "luke": Rect2(0.30, 0.04, 0.56, 0.56), "gemma": Rect2(0.12, 0.02, 0.76, 0.76), "charlie": Rect2(0.12, 0.02, 0.76, 0.76)}
+
 var g
-var bold := FontVariation.new()
-var plain := FontVariation.new()
+var bold: Font = BIG
+var plain: Font = SMALL
+var over: ColorRect # speed streaks and damage, under everything else
+var over_m: ShaderMaterial
+var faces := {}
+var msg_was := ""
+var msg_at := -9.0
+var hp_ghost := 100.0
+var hurt := 0.0
+var rush := 0.0
+var last := 0.0
+var spoke := "" # who is on the radio, kept while the panel slides away
+var said := ""
+var slide := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 1.1
-	bold.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
-	plain.base_font = ThemeDB.fallback_font
-	plain.variation_embolden = 0.4
+	over = ColorRect.new()
+	over.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	over.mouse_filter = MOUSE_FILTER_IGNORE
+	over.show_behind_parent = true
+	over_m = ShaderMaterial.new()
+	over_m.shader = preload("art/screen.gdshader")
+	over.material = over_m
+	add_child(over)
+
+## frame: rest, mid, open or blink
+func face(who: String, frame := "rest") -> Texture2D:
+	var k = {"COMMAND": "stella"}.get(who, who.to_lower()) + "_" + frame
+	if not faces.has(k):
+		var path := "res://turbo_luke/art/faces/%s.webp" % k
+		faces[k] = load(path) if ResourceLoader.exists(path) else null
+	return faces[k] if faces[k] else (face(who) if frame != "rest" else null)
+
+## Which frame to show for someone in the middle of talking.
+func lips(who: String, talking: bool, t: float) -> Texture2D:
+	if fmod(t + who.length() * 0.7, 3.4) < 0.13:
+		return face(who, "blink")
+	if not talking:
+		return face(who)
+	return face(who, ["rest", "mid", "open", "mid"][int(absf(sin(t * 7.3) + sin(t * 11.9 + 1.0)) * 2.0) % 4])
+
+# ---------------------------------------------------------------- lettering and shapes
 
 func text(s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = null) -> void:
 	text_on(self, s, p, size_px, c, align, f)
@@ -23,43 +67,124 @@ func text(s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = n
 ## Draws on any control, so other overlays can share the lettering.
 func text_on(on: CanvasItem, s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = null) -> void:
 	f = f if f else bold
-	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
-	p.x -= w * 0.5 * align
-	on.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(6, size_px / 5), INK)
+	p.x -= f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5 * align
+	var ink := Color(INK, c.a)
+	if size_px >= 30:
+		on.draw_string_outline(f, p + Vector2(size_px, size_px) * 0.05, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(6, size_px / 6), ink)
+	on.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(5, size_px / 6), ink)
 	on.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, c)
 
+func wide(s: String, size_px: int, f: Font = null) -> float:
+	return (f if f else bold).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+
+func slab(p: Vector2, w: float, h: float, c: Color, lean := 0.28) -> void:
+	var s := h * lean
+	draw_colored_polygon(PackedVector2Array([p + Vector2(s, 0), p + Vector2(w + s, 0), p + Vector2(w, h), p + Vector2(0, h)]), c)
+
+## A slanted ink panel with the company's two-colour rule along the bottom.
+func plate(p: Vector2, w: float, h: float, a := Color("35e6d5"), b := Color("ff2f8a"), dark := 0.80) -> void:
+	slab(p + Vector2(5, 6), w, h, Color(0, 0, 0, 0.25))
+	slab(p, w, h, Color(INK, dark))
+	var r := 6.0
+	var s := h * 0.28
+	var k := r / h * s
+	slab(p + Vector2(0, h - r), w * 0.5, r, a)
+	slab(p + Vector2(w * 0.5, h - r), w * 0.5, r, b)
+
 func bar(p: Vector2, w: float, h: float, f: float, c: Color, mark := -1.0) -> void:
-	var sl := h * 0.4
-	var shape := func(x0: float, x1: float, pad: float) -> PackedVector2Array:
-		return PackedVector2Array([p + Vector2(x0 + sl - pad, -pad), p + Vector2(x1 + sl + pad, -pad), p + Vector2(x1 + pad, h + pad), p + Vector2(x0 - pad, h + pad)])
-	draw_colored_polygon(shape.call(0.0, w, 5.0), INK)
-	draw_colored_polygon(shape.call(0.0, w, 0.0), Color("3a2352"))
+	slab(p + Vector2(-5, -5), w + 10, h + 10, INK)
+	slab(p, w, h, Color("3a2352"))
 	if f > 0.005:
-		draw_colored_polygon(shape.call(0.0, w * f, 0.0), c)
+		slab(p, w * f, h, c)
+		slab(p + Vector2(h * 0.17, 0), w * f, h * 0.38, Color(1, 1, 1, 0.22))
 	if mark >= 0.0:
+		var sl := h * 0.28
 		draw_line(p + Vector2(w * mark + sl, -8), p + Vector2(w * mark, h + 8), CREAM, 4)
+
+## A key, drawn as a key.
+func cap(s: String, c: Vector2, size_px: int, on := true) -> void:
+	var w := maxf(wide(s, size_px, plain) + size_px * 0.7, size_px * 1.35)
+	var h := size_px * 1.35
+	var r := Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+	draw_rect(r.grow(5), INK)
+	draw_rect(Rect2(r.position + Vector2(0, h * 0.14), r.size), Color("b9a98c") if on else Color(0.5, 0.45, 0.6, 0.5))
+	draw_rect(r, CREAM if on else Color(0.7, 0.66, 0.8, 0.5))
+	draw_string(plain, Vector2(c.x - wide(s, size_px, plain) * 0.5, c.y + size_px * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, INK)
+
+func flame_icon(c: Vector2, r: float, col: Color) -> void:
+	var o := PackedVector2Array()
+	for q in [Vector2(0, -1.25), Vector2(0.28, -0.55), Vector2(0.62, -0.78), Vector2(0.85, 0.1), Vector2(0.62, 0.72), Vector2(0, 1.0), Vector2(-0.62, 0.72), Vector2(-0.85, 0.1), Vector2(-0.5, -0.5), Vector2(-0.22, -0.35)]:
+		o.append(c + q * r)
+	draw_colored_polygon(o, col)
+
+## A portrait in a slanted frame.
+func portrait(who: String, tex: Texture2D, p: Vector2, size_px: float, tint: Color, wash := Color.WHITE) -> void:
+	var s := size_px * 0.10
+	var box := PackedVector2Array([p + Vector2(s, 0), p + Vector2(size_px + s, 0), p + Vector2(size_px, size_px), p + Vector2(0, size_px)])
+	var grown := PackedVector2Array([box[0] + Vector2(-5, -6), box[1] + Vector2(7, -6), box[2] + Vector2(5, 6), box[3] + Vector2(-7, 6)])
+	draw_colored_polygon(grown, INK)
+	draw_polygon(box, PackedColorArray([tint.darkened(0.25), tint.darkened(0.5), tint.darkened(0.72), tint.darkened(0.6)]))
+	if tex:
+		var k: Rect2 = CROPS.get({"COMMAND": "stella"}.get(who, who.to_lower()), Rect2(0, 0, 1, 1))
+		var asp := float(tex.get_width()) / tex.get_height()
+		var u := func(q: Vector2) -> Vector2:
+			var f := (q - p) / size_px
+			return Vector2(k.position.x + f.x * k.size.x, (k.position.y + f.y * k.size.y) * asp)
+		draw_polygon(box, PackedColorArray([wash, wash, wash, wash]), PackedVector2Array([u.call(box[0]), u.call(box[1]), u.call(box[2]), u.call(box[3])]), tex)
+	draw_polyline(PackedVector2Array([box[0], box[1], box[2], box[3], box[0]]), tint, 4.0, true)
+
+func _on_screen(p: Vector3) -> Vector2:
+	# the 3D view and this layer can use different units when the window is stretched
+	return g.cam.unproject_position(p) * (size / g.get_viewport().get_visible_rect().size)
 
 func _world_mark(p: Vector3, label: String, c: Color) -> void:
 	if g.cam.is_position_behind(p):
 		return
-	var s: Vector2 = g.cam.unproject_position(p)
-	# the 3D view and this layer can use different units when the window is stretched
-	s *= size / g.get_viewport().get_visible_rect().size
-	var r := 30.0 + 4.0 * sin(g.time * 12.0)
-	for i in 4:
-		draw_arc(s, r, i * PI / 2 + g.time * 2.0, i * PI / 2 + 1.0 + g.time * 2.0, 10, INK, 11)
-		draw_arc(s, r, i * PI / 2 + g.time * 2.0, i * PI / 2 + 1.0 + g.time * 2.0, 10, c, 6)
-	text(label, s + Vector2(0, -44), 26, c, 1)
+	var s := _on_screen(p)
+	var r := 30.0 + 3.0 * sin(g.time * 12.0)
+	for i in 3:
+		var a: float = i * TAU / 3.0 + g.time * 2.4
+		draw_arc(s, r, a, a + 1.35, 12, INK, 12)
+		draw_arc(s, r, a, a + 1.35, 12, c, 6)
+	if label != "":
+		cap(label, s + Vector2(0, -r - 24), 24, c.a > 0.7)
+
+# ---------------------------------------------------------------- the lot
+
+func _process(dt: float) -> void:
+	if g == null or g.player == null:
+		return
+	var p = g.player
+	var playing: bool = g.state == "play"
+	var fast := clampf((p.speed() - 60.0) / 40.0, 0.0, 1.0) * (1.0 if p.turbo_on else 0.55)
+	rush = lerpf(rush, fast if playing and not g.halted() else 0.0, 1.0 - exp(-5.0 * dt))
+	if p.caught > last + 0.4:
+		hurt = maxf(hurt, clampf((p.caught - last) / 22.0, 0.25, 1.0))
+	last = p.caught
+	hurt = maxf(0.0, hurt - dt * 1.8)
+	var low := maxf(0.0, (p.caught - 60.0) / 40.0) * (0.55 + 0.45 * sin(g.time * 9.0)) if playing else 0.0
+	hp_ghost = maxf(100.0 - p.caught, move_toward(hp_ghost, 100.0 - p.caught, dt * (6.0 if hurt > 0.2 else 45.0)))
+	over.visible = playing
+	over_m.set_shader_parameter("rush", rush)
+	over_m.set_shader_parameter("hurt", maxf(hurt, low * 0.7))
+	over_m.set_shader_parameter("shine", clampf(g.flash, 0.0, 1.0))
+	if g.msg != msg_was or g.msg_t > 0.95 and g.time - msg_at > 0.6:
+		msg_was = g.msg
+		msg_at = g.time
+	var talking: bool = g.radio_say != "" and g.radio_t > 0.0
+	if talking:
+		spoke = g.radio_who
+		said = g.radio_say
+	slide = move_toward(slide, 1.0 if talking and playing else 0.0, dt * 5.5)
 
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var p = g.player
 	if g.state == "title":
-		_title(w, h)
-		return
+		return # the title has its own picture: see intro.gd
 	if g.state == "play" and g.views.glance > 0.0:
-		text(g.views.caption, Vector2(w * 0.5, h * 0.93 + 44), 64, K.GOLD, 1)
+		text(g.views.caption, Vector2(w * 0.5, h * 0.93 + 44), 72, K.GOLD, 1)
 		return # nothing else on screen while he looks back
 	_scarf_marks(p)
 	if C.uses_mouse() and g.state == "play" and not g.menu.visible:
@@ -69,103 +194,173 @@ func _draw() -> void:
 			var q := Vector2.RIGHT.rotated(i * PI / 2)
 			draw_line(m + q * 9, m + q * 26, INK, 9)
 			draw_line(m + q * 11, m + q * 24, mc, 4)
-	# rocket warnings
-	for s in [-1.0, 1.0]:
-		var n: float = g.incoming[s]
-		if n > 0.0 and g.state == "play":
-			var on := fmod(g.time, lerpf(0.4, 0.12, n)) < lerpf(0.4, 0.12, n) * 0.6
-			var x := 0.0 if s < 0 else w
-			var c := Color(K.PINK, 0.85 if on else 0.25)
-			for i in 4:
-				var y0 := h * 0.24 + i * h * 0.11
-				draw_colored_polygon(PackedVector2Array([Vector2(x, y0), Vector2(x - s * 90, y0 + h * 0.055), Vector2(x, y0 + h * 0.11)]), c)
-			var can: bool = n > 1.0 - clampf((T.v.defend_radius - 6.0) / 60.0, 0.0, 0.95) - 0.12
-			text(C.defend_label(s), Vector2(x - s * 165, h * 0.5), (130 if can else 90) if C.defend_label(s).length() < 2 else (72 if can else 50), K.TEAL if can else CREAM, 1)
-			text("ROCKET", Vector2(x - s * 165, h * 0.5 + 44), 32, K.PINK, 1)
-	# top line
-	text("ZONE %d" % g.zone, Vector2(50, 76), 52, K.GOLD)
+	_rockets(w, h)
+	_goal()
+	# score
+	plate(Vector2(w - 416, 26), 372, 92, K.PINK, K.TEAL)
+	text("%07d" % g.score, Vector2(w - 62, 84), 60, CREAM, 2)
+	text("BEST  %07d" % maxi(g.best, g.score), Vector2(w - 70, 108), 21, K.TEAL, 2, plain)
+	if g.combo > 1:
+		var pop := 1.0 + 0.25 * clampf((g.combo_t - 4.2) / 0.3, 0.0, 1.0)
+		draw_set_transform(Vector2(w - 118, 166), 0.0, Vector2(pop, pop))
+		slab(Vector2(-86, -30), 160, 52, K.PINK)
+		slab(Vector2(-86, 22), 160 * clampf(g.combo_t / 4.5, 0.0, 1.0), 6, CREAM)
+		text("COMBO x%d" % g.combo, Vector2(0, 11), 34, CREAM, 1)
+		draw_set_transform(Vector2.ZERO)
 	_boss_bar(w)
 	_radio(w)
 	_card(w, h)
-	var goal := "WRECKS  %d / %d" % [mini(g.kills, g.need), g.need]
-	if g.phase == "open":
-		goal = "GET TO THE TUNNEL!  %d m" % int(K.flat(g.world.GATE - p.pos).length())
-	elif g.phase == "dash":
-		goal = "ESCAPE!"
-	elif g.level.has("boss"):
-		goal = "THROW HIS CREW AT HIM" if g.boss else "HERE HE COMES"
-	text(goal, Vector2(50, 122), 34, CREAM)
-	text("%07d" % g.score, Vector2(w - 50, 76), 52, CREAM, 2)
-	text("BEST %07d" % maxi(g.best, g.score), Vector2(w - 50, 118), 26, K.TEAL, 2)
-	if g.combo > 1:
-		text("COMBO x%d" % g.combo, Vector2(w - 50, 170), 44, K.PINK, 2)
 	# message
 	if g.msg_t > 0.0 and g.card_t < 0.2:
-		text(g.msg, Vector2(w * 0.5, h * 0.235), 62, Color(g.msg_col, minf(1.0, g.msg_t * 4.0)), 1)
-	# tug of war
-	if p.has_raider():
-		var o = p.hook
-		var at2: Vector3 = o.global_position + o.global_basis.y * (11.0 if o == g.boss else 5.6 * o.about.scale)
-		if not g.cam.is_position_behind(at2):
-			var s2: Vector2 = g.cam.unproject_position(at2) * (size / g.get_viewport().get_visible_rect().size)
-			var big: bool = o == g.boss
-			if not big: # a boss has the long bar at the top of the screen
-				bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
-			bar(s2 + Vector2(-74, 24), 140, 9, clampf((o.steady if big else o.balance) / 100.0, 0, 1), K.TEAL)
-			var tip := "HAUL!"
-			if big:
-				tip = "PULL AWAY! SPIN HIM OUT"
-			elif g.boss != null and o.state != "tumble" and o.balance >= 75.0:
-				tip = "THROW HIM AT %s!" % g.boss.title.split(" ")[-1]
-			elif o.state == "tumble":
-				tip = "SWING IT! LET GO TO BOWL" if g.boss == null else "LET GO! HIT %s" % g.boss.title.split(" ")[-1]
-			elif p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0:
-				tip = "BURN: HOLD W"
-			elif o.balance < 75.0:
-				tip = "WOBBLING! LET GO"
-			elif not p.hot():
-				tip = "HEAT UP: HOLD W"
-			text(tip, s2 + Vector2(0, -14), 26, K.GOLD, 1)
-	# heat and speed
-	var hb: float = h - g.views.bottom()
-	var hx := w * 0.5 - 330.0
-	var hot: float = p.heat / 100.0
-	var hc := K.TEAL.lerp(K.GOLD, clampf(hot * 2.0, 0, 1)).lerp(K.PINK, clampf(hot * 2.0 - 1.0, 0, 1))
-	if hot > 0.82 and fmod(g.time, 0.16) < 0.08:
-		hc = Color.WHITE
-	text("HEAT", Vector2(hx, hb - 92), 30, CREAM)
-	if p.cutout > 0.0:
-		text("ENGINE OUT", Vector2(w * 0.5, hb - 92), 34, K.PINK, 1)
-		bar(Vector2(hx, hb - 80), 660, 34, 1.0 - p.cutout / maxf(T.v.cutout_time, 0.01), Color("8f86ad"))
-	else:
-		if hot > 0.82:
-			text("REDLINE x2", Vector2(w * 0.5, hb - 92), 34, K.PINK, 1)
-		bar(Vector2(hx, hb - 80), 660, 34, hot, hc, T.v.burn_from / 100.0)
-	text("%d" % int(p.speed() * 4.0), Vector2(hx + 660, hb - 90), 58, CREAM, 2)
-	text("MPH", Vector2(hx + 675, hb - 90), 24, K.TEAL)
-	# caught
-	if p.caught > 1.0:
-		var c2 := K.PINK if fmod(g.time, 0.3) < 0.2 or p.caught < 55.0 else Color.WHITE
-		text("DANGER", Vector2(w * 0.5 - 200, 36), 26, c2)
-		bar(Vector2(w * 0.5 - 60, 18), 260, 20, p.caught / 100.0, c2)
-	_radar(Vector2(w - 170, h - 170), 125.0)
-	if not g.menu.visible:
-		text("F2  TUNING", Vector2(50, h - 44), 24, CREAM, 0, plain)
-		text("F4  VIEW: " + g.views.NAMES[T.opts.view].to_upper(), Vector2(50, h - 78), 24, CREAM, 0, plain)
-		text("F3  CONTROLS: " + C.NAMES[C.mode()].to_upper(), Vector2(50, h - 112), 24, CREAM, 0, plain)
+		var age: float = g.time - msg_at
+		var pop2 := 1.0 + 0.55 * pow(1.0 - clampf(age / 0.14, 0.0, 1.0), 2.0)
+		draw_set_transform(Vector2(w * 0.5, h * 0.255), -0.03, Vector2(pop2, pop2))
+		text(g.msg, Vector2(0, 0), 68, Color(g.msg_col, minf(1.0, g.msg_t * 4.0)), 1)
+		draw_set_transform(Vector2.ZERO)
+	_tug(p)
+	_engine(p, w, h - g.views.bottom())
+	_luke(p, h)
+	_radar(Vector2(w - 168, h - 168), 122.0)
 	if g.toast_t > 0.0:
-		text(g.toast, Vector2(w * 0.5, h * 0.36), 54, Color(K.TEAL, minf(1.0, g.toast_t * 3.0)), 1)
-		text(g.toast2, Vector2(w * 0.5, h * 0.36 + 46), 32, Color(CREAM, minf(1.0, g.toast_t * 3.0)), 1, plain)
-	if g.flash > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 1, 0.97, g.flash))
+		var a := minf(1.0, g.toast_t * 3.0)
+		text(g.toast, Vector2(w * 0.5, h * 0.36), 54, Color(K.TEAL, a), 1)
+		text(g.toast2, Vector2(w * 0.5, h * 0.36 + 44), 30, Color(CREAM, a), 1, plain)
 	if g.state == "dead":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55))
-		text("WIPED OUT!", Vector2(w * 0.5, h * 0.42), 150, K.PINK, 1)
-		text("SCORE  %d      ZONE  %d" % [g.score, g.zone], Vector2(w * 0.5, h * 0.52), 52, CREAM, 1)
-		text("SPACE TO CARRY ON FROM HERE      R TO START OVER", Vector2(w * 0.5, h * 0.62), 40, K.TEAL, 1)
+		draw_set_transform(Vector2(w * 0.5, h * 0.42), -0.05)
+		text("Wiped out!", Vector2.ZERO, 210, K.PINK, 1, SCRIPT)
+		draw_set_transform(Vector2.ZERO)
+		text("SCORE  %d        ZONE  %d" % [g.score, g.zone], Vector2(w * 0.5, h * 0.53), 54, CREAM, 1)
+		cap("SPACE", Vector2(w * 0.5 - 330, h * 0.62), 32)
+		text("CARRY ON FROM HERE", Vector2(w * 0.5 - 246, h * 0.62 + 13), 36, K.TEAL)
+		cap("R", Vector2(w * 0.5 + 190, h * 0.62), 32)
+		text("START OVER", Vector2(w * 0.5 + 228, h * 0.62 + 13), 36, CREAM)
 	elif g.paused:
-		text("PAUSED", Vector2(w * 0.5, h * 0.45), 120, CREAM, 1)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.45))
+		text("PAUSED", Vector2(w * 0.5, h * 0.48), 130, CREAM, 1)
 
+## What to do right now.
+func _goal() -> void:
+	plate(Vector2(34, 26), 430, 92)
+	text("ZONE %d" % g.zone, Vector2(64, 62), 32, K.GOLD)
+	text(g.level.name, Vector2(64 + wide("ZONE %d" % g.zone, 32) + 16, 61), 23, CREAM, 0, plain)
+	var y := 96.0
+	if g.phase == "open":
+		var d := int(K.flat(g.world.GATE - g.player.pos).length())
+		text("GET TO THE TUNNEL!  %d m" % d, Vector2(60, y + 6), 28, K.TEAL if fmod(g.time, 0.5) < 0.32 else Color.WHITE)
+	elif g.phase == "dash":
+		text("ESCAPE!", Vector2(60, y + 6), 30, K.TEAL)
+	elif g.level.has("boss"):
+		text("THROW HIS CREW AT HIM" if g.boss else "HERE HE COMES", Vector2(60, y + 6), 28, CREAM)
+	else:
+		# one mark for every bike to wreck
+		var n: int = g.need
+		var span := 300.0
+		var step := span / n
+		for i in n:
+			slab(Vector2(58 + i * step, y - 14), maxf(step - 4.0, 2.0), 20, K.ORANGE if i < g.kills else Color(0.45, 0.35, 0.65, 0.55))
+		text("%d / %d" % [mini(g.kills, n), n], Vector2(458, y + 5), 28, CREAM, 2)
+
+func _rockets(w: float, h: float) -> void:
+	for s in [-1.0, 1.0]:
+		var n: float = g.incoming[s]
+		if n <= 0.0 or g.state != "play":
+			continue
+		var beat := lerpf(0.4, 0.12, n)
+		var on := fmod(g.time, beat) < beat * 0.6
+		var x := 0.0 if s < 0 else w
+		var hot := Color(RED, (0.75 if on else 0.35) * clampf(n * 1.6, 0.3, 1.0))
+		draw_polygon(PackedVector2Array([Vector2(x, h * 0.16), Vector2(x - s * 190, h * 0.30), Vector2(x - s * 190, h * 0.66), Vector2(x, h * 0.80)]), PackedColorArray([hot, Color(RED, 0), Color(RED, 0), hot]))
+		var can: bool = n > 1.0 - clampf((T.v.defend_radius - 6.0) / 60.0, 0.0, 0.95) - 0.12
+		var at := Vector2(x - s * 128, h * 0.47)
+		if can:
+			draw_arc(at, 74 + 8 * sin(g.time * 26.0), 0, TAU, 36, K.TEAL, 9)
+		cap(C.defend_label(s), at, 62 if C.defend_label(s).length() < 2 else 38, can or on)
+		text("MISSILE!", at + Vector2(0, 92), 32, K.TEAL if can else RED, 1)
+
+## The little gauges over a raider on the end of the scarf.
+func _tug(p) -> void:
+	if not p.has_raider():
+		return
+	var o = p.hook
+	var at: Vector3 = o.global_position + o.global_basis.y * (11.0 if o == g.boss else 5.6 * o.about.scale)
+	if g.cam.is_position_behind(at):
+		return
+	var s := _on_screen(at)
+	var big: bool = o == g.boss
+	if not big: # a boss has the long bar at the top of the screen
+		flame_icon(s + Vector2(-92, 7), 12, K.ORANGE)
+		bar(s + Vector2(-70, 0), 146, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
+	bar(s + Vector2(-74, 24), 146, 10, clampf((o.steady if big else o.balance) / 100.0, 0, 1), K.TEAL)
+	var tip := "HAUL!"
+	if big:
+		tip = "PULL AWAY! SPIN HIM OUT"
+	elif g.boss != null and o.state != "tumble" and o.balance >= 75.0:
+		tip = "THROW HIM AT %s!" % g.boss.title.split(" ")[-1]
+	elif o.state == "tumble":
+		tip = "SWING IT! LET GO TO BOWL" if g.boss == null else "LET GO! HIT %s" % g.boss.title.split(" ")[-1]
+	elif p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0:
+		tip = "BURN: HOLD W"
+	elif o.balance < 75.0:
+		tip = "WOBBLING! LET GO"
+	elif not p.hot():
+		tip = "HEAT UP: HOLD W"
+	text(tip, s + Vector2(0, -16), 30, K.GOLD, 1)
+
+## Heat and speed.
+func _engine(p, w: float, hb: float) -> void:
+	var x := w * 0.5 - 340.0
+	var y := hb - 74.0
+	var hot: float = p.heat / 100.0
+	plate(Vector2(x - 34, y - 48), 732, 104, K.TEAL, K.PINK, 0.72)
+	var cells := 26
+	var cw := 660.0 / cells
+	var dead: bool = p.cutout > 0.0
+	var fill: float = 1.0 - p.cutout / maxf(T.v.cutout_time, 0.01) if dead else hot
+	for i in cells:
+		var u := (i + 0.5) / cells
+		var c := K.TEAL.lerp(K.GOLD, clampf(u * 2.0, 0, 1)).lerp(RED, clampf(u * 2.0 - 1.0, 0, 1))
+		if dead:
+			c = Color("8f86ad")
+		elif hot > 0.82 and fmod(g.time, 0.16) < 0.08:
+			c = Color.WHITE
+		var on := u <= fill
+		slab(Vector2(x + i * cw, y), cw - 5.0, 34, c if on else Color(c.darkened(0.72), 0.75))
+		if on:
+			slab(Vector2(x + i * cw + 6, y), cw - 5.0, 12, Color(1, 1, 1, 0.28))
+	# above this mark his jets burn people
+	var m: float = x + 660.0 * T.v.burn_from / 100.0
+	var lit: bool = p.hot()
+	draw_line(Vector2(m + 12, y - 6), Vector2(m - 2, y + 40), CREAM, 4)
+	flame_icon(Vector2(m + 14, y - 20), 13, K.ORANGE if lit else Color(0.6, 0.5, 0.75))
+	text("HEAT", Vector2(x + 2, y - 10), 28, CREAM)
+	if dead:
+		text("ENGINE OUT", Vector2(w * 0.5, y - 9), 36, RED, 1)
+	elif hot > 0.82:
+		text("REDLINE  x2", Vector2(w * 0.5, y - 9), 36, RED, 1)
+	text("%d" % int(p.speed() * 4.0), Vector2(x + 612, y - 8), 62, CREAM, 2)
+	text("MPH", Vector2(x + 622, y - 8), 26, K.TEAL)
+
+## Luke's own health. Full is good.
+func _luke(p, h: float) -> void:
+	var y := h - 176.0
+	var left: float = 100.0 - p.caught
+	var c := K.TEAL if left > 55.0 else (K.GOLD if left > 28.0 else RED)
+	if left <= 28.0 and fmod(g.time, 0.3) < 0.12:
+		c = Color.WHITE
+	plate(Vector2(96, y + 48), 352, 66, c, c)
+	portrait("LUKE", lips("LUKE", false, g.time), Vector2(40, y), 118, c, Color.WHITE.lerp(Color(1.0, 0.35, 0.4), hurt))
+	text("LUKE", Vector2(180, y + 40), 32, CREAM)
+	if p.hurt_t <= 0.0 and p.caught > 0.5:
+		text("RECOVERING", Vector2(268, y + 40), 21, K.TEAL, 0, plain)
+	slab(Vector2(176, y + 62), 250, 28, INK)
+	slab(Vector2(176, y + 62), 250 * hp_ghost / 100.0, 28, CREAM)
+	slab(Vector2(176, y + 62), 250 * left / 100.0, 28, c)
+	slab(Vector2(179, y + 62), 250 * left / 100.0, 10, Color(1, 1, 1, 0.25))
+	if not g.menu.visible:
+		var hint := "F2 Tuning     F3 Controls: %s     F4 View: %s" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
+		draw_string_outline(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Color(INK, 0.7))
+		draw_string(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(CREAM, 0.75))
 
 ## Rings on the things the scarf could grab, with what to press.
 func _scarf_marks(p) -> void:
@@ -189,15 +384,20 @@ func _mark(o, label: String, strong: bool) -> void:
 	_world_mark(o.p + Vector3.UP * 3.0 if post else o.global_position + Vector3.UP * 2.0, label, c if strong else Color(c, 0.4))
 
 func _radar(c: Vector2, r: float) -> void:
-	draw_circle(c, r + 5, Color(INK, 0.9))
-	draw_circle(c, r, Color(0.2, 0.1, 0.32, 0.85))
-	draw_arc(c, r, 0, TAU, 48, K.VIOLET, 3)
+	draw_circle(c + Vector2(4, 6), r + 9, Color(0, 0, 0, 0.25))
+	draw_circle(c, r + 9, INK)
+	draw_circle(c, r, Color(0.12, 0.06, 0.24, 0.88))
+	for k in [0.36, 0.7]:
+		draw_arc(c, r * k, 0, TAU, 40, Color(K.VIOLET, 0.28), 2)
+	draw_colored_polygon(PackedVector2Array([c, c + Vector2(-r * 0.52, -r * 0.84), c + Vector2(0, -r * 0.985), c + Vector2(r * 0.52, -r * 0.84)]), Color(K.TEAL, 0.10))
+	draw_arc(c, r + 4, PI * 0.5, PI * 1.5, 40, K.TEAL, 5, true)
+	draw_arc(c, r + 4, -PI * 0.5, PI * 0.5, 40, K.PINK, 5, true)
 	var p = g.player
 	var put := func(q: Vector3, clamp_it: bool) -> Vector2:
 		var d: Vector3 = q - p.pos
 		var v := Vector2(d.dot(p.right()), -d.dot(p.fwd())) * (r / 230.0)
-		if v.length() > r - 8 and clamp_it:
-			v = v.normalized() * (r - 8)
+		if v.length() > r - 9 and clamp_it:
+			v = v.normalized() * (r - 9)
 		return c + v if v.length() <= r - 6 or clamp_it else Vector2.INF
 	for f in g.world.ter.parks:
 		if K.flat(f.c - p.pos).length() < 230.0 + f.reach:
@@ -206,112 +406,77 @@ func _radar(c: Vector2, r: float) -> void:
 				var a := TAU * i / 24.0
 				var q0: Vector3 = f.c + (Vector3(cos(a), 0, sin(a)) * f.r if f.kind == "bowl" else f.side * f.r * (1.0 if i < 12 else -1.0) + f.dir * f.half * (lerpf(-1, 1, i / 11.0) if i < 12 else lerpf(1, -1, (i - 12) / 12.0)))
 				line.append(put.call(q0, true))
-			draw_polyline(line, K.VIOLET, 4)
+			draw_polyline(line, K.VIOLET, 3, true)
 	for o in g.world.ditch_dots:
 		var dq: Vector2 = put.call(o, false)
 		if dq.is_finite():
-			draw_circle(dq, 5, Color("23708f"))
+			draw_circle(dq, 4, Color("23708f"))
 	for o in g.world.posts:
 		var q: Vector2 = put.call(o.p, false)
 		if q.is_finite():
-			draw_circle(q, 3, K.TEAL)
+			draw_circle(q, 3.2, K.TEAL)
 	for o in g.raiders:
-		draw_circle(put.call(o.spot(), true), 14 if o == g.boss else (10 if o.kind == "bertha" else 7), Color.WHITE if o.state == "held" else Color(o.about.lamp))
+		var b: Vector2 = put.call(o.spot(), true)
+		var sz: float = 15.0 if o == g.boss else (11.0 if o.kind == "bertha" else 8.0)
+		var way := Vector2.UP.rotated(p.yaw - o.yaw)
+		var col: Color = Color.WHITE if o.state == "held" else (RED if o == g.boss else K.ORANGE)
+		var tri := PackedVector2Array([b + way * sz, b + way.rotated(2.5) * sz, b + way.rotated(-2.5) * sz])
+		draw_colored_polygon(tri, col)
 	for o in g.rockets:
 		draw_circle(put.call(o.pos, true), 5, K.TEAL if o.deflected else K.PINK)
 	if g.phase == "open":
 		draw_circle(put.call(g.world.GATE, true), 9 + 3 * sin(g.time * 8.0), Color.WHITE)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(8, 9), c + Vector2(-8, 9)]), CREAM)
-
-func _title(w: float, h: float) -> void:
-	draw_rect(Rect2(0, 0, w, h), Color(INK, 0.35))
-	text("TURBO LUKE", Vector2(w * 0.5, h * 0.24), 190, K.TEAL, 1)
-	text("REDLINE PROTOTYPE", Vector2(w * 0.5, h * 0.31), 48, K.PINK, 1)
-	var rows := [["A  D", "Steer"], ["W", "Turbo. Hot jets leave a trail of fire"], ["S", "With A or D: powerslide"]]
-	rows.append_array(C.ROWS[C.mode()])
-	rows.append_array([["F3", "Controls: " + C.NAMES[C.mode()]], ["F4", "View: " + g.views.NAMES[T.opts.view]],
-		["F2", "Tuning sliders"], ["R / ESC / M", "Restart / pause / mute"]])
-	var y := h * 0.41
-	for r in rows:
-		text(r[0], Vector2(w * 0.2, y), 32, K.GOLD, 2)
-		text(r[1], Vector2(w * 0.2 + 36, y), 30, CREAM, 0, plain)
-		y += 48
-	if fmod(g.time, 1.0) < 0.65:
-		text("PRESS SPACE TO RIDE", Vector2(w * 0.5, h * 0.93), 54, CREAM, 1)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)]), CREAM)
 
 ## One long bar in three parts. It only ever goes down.
 func _boss_bar(w: float) -> void:
 	var b = g.boss
 	if b == null or not is_instance_valid(b):
 		return
-	var wide := 820.0
-	var x := (w - wide) * 0.5
-	var y := 118.0
-	text(b.title, Vector2(w * 0.5, y - 12), 40, K.GOLD, 1)
-	# what the last hit took shows white for a moment, then drains away
-	bar(Vector2(x, y), wide, 34, b.hp_ghost / 100.0, CREAM)
-	var full: float = b.hp / 100.0
-	var c := Color("ff2a2a").lerp(K.GOLD, full).lerp(Color.WHITE, b.hit_flash * 0.7)
-	var sl := 34.0 * 0.4
-	if full > 0.004:
-		draw_colored_polygon(PackedVector2Array([Vector2(x + sl, y), Vector2(x + wide * full + sl, y), Vector2(x + wide * full, y + 34), Vector2(x, y + 34)]), c)
+	var long := 720.0
+	var x := (w - long) * 0.5 + 34.0
+	var y := 74.0
+	var c := RED.lerp(K.GOLD, b.hp / 100.0).lerp(Color.WHITE, b.hit_flash * 0.7)
+	plate(Vector2(x - 40, y - 48), long + 66, 98, K.ORANGE, RED)
+	portrait("CHARLIE", lips("CHARLIE", false, g.time), Vector2(x - 136, y - 56), 116, K.ORANGE, Color.WHITE.lerp(Color(1.6, 1.4, 1.2), b.hit_flash))
+	text(b.title.capitalize(), Vector2(x + 2, y - 6), 46, K.GOLD, 0, SCRIPT)
+	slab(Vector2(x - 5, y + 1), long + 10, 36, INK)
+	slab(Vector2(x, y + 5), long * b.hp_ghost / 100.0, 28, CREAM)
+	slab(Vector2(x, y + 5), long * b.hp / 100.0, 28, c)
+	slab(Vector2(x + 3, y + 5), long * b.hp / 100.0, 10, Color(1, 1, 1, 0.25))
 	for i in [1, 2]:
-		var m = x + wide * i / 3.0
-		draw_line(Vector2(m + sl, y - 4), Vector2(m, y + 38), INK, 9)
+		slab(Vector2(x + long * i / 3.0 - 4, y + 1), 9, 36, INK)
 
-## Voices over the radio, with a little portrait of whoever's talking.
+## Voices over the radio, with whoever's talking.
 func _radio(w: float) -> void:
-	if g.radio_say == "" or g.radio_t <= 0.0:
+	if slide <= 0.0 or spoke == "":
 		return
-	var who: String = g.radio_who
-	var tint: Color = {"GEMMA": Color("ff2f8a"), "CHARLIE": K.ORANGE, "COMMAND": K.TEAL}.get(who, CREAM)
-	var box := Rect2(w - 640, 200, 590, 132)
-	draw_rect(box.grow(5), INK)
-	draw_rect(box, Color(0.1, 0.05, 0.2, 0.92))
-	draw_rect(Rect2(box.position, Vector2(8, box.size.y)), tint)
-	_face(who, box.position + Vector2(76, 70), tint)
-	text(who, box.position + Vector2(148, 38), 26, tint)
-	draw_multiline_string(ThemeDB.fallback_font, box.position + Vector2(148, 68), g.radio_say, HORIZONTAL_ALIGNMENT_LEFT, 425, 23, 3, CREAM)
-
-func _face(who: String, c: Vector2, tint: Color) -> void:
-	draw_circle(c, 54, tint.darkened(0.55))
-	var skin := Color("f0b995") if who != "COMMAND" else Color("8f5a3c")
-	var talk := 3.0 + 4.0 * absf(sin(g.time * 13.0))
-	match who:
-		"GEMMA":
-			draw_circle(c + Vector2(0, -8), 44, Color("8f1230")) # big red waves
-			draw_circle(c + Vector2(-32, 18), 20, Color("8f1230"))
-			draw_circle(c + Vector2(32, 18), 20, Color("8f1230"))
-			draw_circle(c + Vector2(0, 4), 29, skin)
-			for s in [-1.0, 1.0]:
-				draw_circle(c + Vector2(12 * s, 0), 9, INK) # round shades
-			draw_line(c + Vector2(-4, 0), c + Vector2(4, 0), INK, 4)
-			draw_circle(c + Vector2(0, 20), 3.0 + talk * 0.6, Color("e0173f"))
-		"CHARLIE":
-			draw_rect(Rect2(c + Vector2(-26, -20), Vector2(52, 58)), skin)
-			draw_circle(c + Vector2(6, -32), 24, Color("1a0d12")) # quiff
-			draw_circle(c + Vector2(-18, -24), 14, Color("1a0d12"))
-			draw_rect(Rect2(c + Vector2(-25, -8), Vector2(50, 13)), INK)
-			draw_rect(Rect2(c + Vector2(-14, 20), Vector2(28, talk)), INK)
-		_:
-			draw_circle(c + Vector2(0, 2), 30, skin)
-			draw_arc(c + Vector2(0, 0), 36, PI, TAU, 20, CREAM, 8) # headset
-			draw_circle(c + Vector2(-35, 4), 10, CREAM)
-			draw_line(c + Vector2(-33, 10), c + Vector2(-8, 26), CREAM, 4)
-			draw_circle(c + Vector2(-10, -4), 4, INK)
-			draw_circle(c + Vector2(11, -4), 4, INK)
-			draw_rect(Rect2(c + Vector2(-6, 13), Vector2(14, talk)), INK)
+	var tint: Color = TINTS.get(spoke, CREAM)
+	var e := 1.0 - pow(1.0 - slide, 3.0)
+	var x := lerpf(w + 40.0, w - 664.0, e)
+	var y := 196.0
+	plate(Vector2(x + 86, y + 14), 530, 128, tint, tint, 0.86)
+	portrait(spoke, lips(spoke, slide >= 1.0 and g.radio_t > 0.5, g.time), Vector2(x, y), 152, tint)
+	text(NAMES.get(spoke, spoke), Vector2(x + 192, y + 48), 38, tint, 0, SCRIPT)
+	draw_multiline_string(SMALL, Vector2(x + 184, y + 80), said, HORIZONTAL_ALIGNMENT_LEFT, 414, 25, 3, CREAM)
 
 func _card(w: float, h: float) -> void:
 	if g.card_t <= 0.0:
 		return
 	var a := clampf(g.card_t * 2.0, 0.0, 1.0)
-	var push := pow(1.0 - clampf((4.5 - g.card_t) * 2.5, 0.0, 1.0), 3.0) * 900.0
-	text("ZONE %d" % g.zone, Vector2(w * 0.5 - push, h * 0.29 - 26), 58, Color(K.GOLD, a), 1)
-	text(g.level.name, Vector2(w * 0.5 + push, h * 0.29 + 104), 112, Color(CREAM, a), 1)
+	var push := pow(1.0 - clampf((4.5 - g.card_t) * 2.5, 0.0, 1.0), 3.0) * 1400.0
+	var y := h * 0.30
+	# two paint strokes tear across behind the name
+	draw_set_transform(Vector2(w * 0.5, y + 40), -0.05)
+	slab(Vector2(-760 - push, -66), 1400, 118, Color(INK, 0.82 * a))
+	slab(Vector2(-820 - push * 1.3, 50), 1200, 12, Color(K.TEAL, a))
+	slab(Vector2(-420 + push * 1.3, -82), 1200, 12, Color(K.PINK, a))
+	text("ZONE %d" % g.zone, Vector2(-560 - push, -84), 50, Color(K.GOLD, a))
+	text(g.level.name.capitalize(), Vector2(push, 34), 138, Color(CREAM, a), 1, SCRIPT)
 	var line: String = g.Levels.INTRO.get(g.level["new"], "")
 	if g.level.has("boss"):
 		line = "TOO HEAVY TO TIP.  THROW HIS CREW AT HIM"
 	elif line == "":
 		line = "WRECK %d RAIDERS" % g.need
-	text(line, Vector2(w * 0.5 - push, h * 0.29 + 164), 38, Color(K.TEAL, a), 1)
+	text(line, Vector2(40 - push, 108), 34, Color(K.TEAL, a), 1)
+	draw_set_transform(Vector2.ZERO)
