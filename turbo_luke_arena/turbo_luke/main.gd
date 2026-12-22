@@ -15,6 +15,7 @@ const BOSSES := {"charlie": preload("charlie.gd")}
 const Levels = preload("levels.gd")
 const Pack = preload("pack.gd")
 const Flames = preload("flames.gd")
+const Glints = preload("glints.gd")
 const Fx = preload("fx.gd")
 const Sfx = preload("sfx.gd")
 const Hud = preload("hud.gd")
@@ -35,6 +36,7 @@ var raiders: Array = []
 var rockets: Array = []
 var packs: Array = []
 var flames: MultiMeshInstance3D
+var glints: Node3D
 var cam_up := Basis.IDENTITY
 var cam_duel := 0.0 # eases to 1 while Luke is wrestling a raider
 var cam_side := Vector3.ZERO
@@ -105,6 +107,9 @@ func _ready() -> void:
 	flames = Flames.new()
 	add_child(flames)
 	flames.setup(self)
+	glints = Glints.new()
+	add_child(glints)
+	glints.setup(self)
 	player = Player.new()
 	add_child(player)
 	player.setup(self)
@@ -593,7 +598,7 @@ func _take(o: Dictionary) -> void:
 	player.cool(4.0)
 	score_up(50)
 	sfx.play("gem")
-	fx.burst(o.p, 8, K.TEAL, 10)
+	fx.twinkle(o.p, 9, K.TEAL, player.vel * 0.8)
 
 func bat_hit(r, power := 1.0) -> void:
 	if state != "play":
@@ -965,7 +970,8 @@ func _camera(dt: float, stopped: bool) -> void:
 	cam.h_offset = 0.0
 	if views.look_back(cam):
 		flames.draw()
-		player.scarf.draw(cam.position, player.heat / 100.0)
+		glints.draw()
+		player.scarf.draw(cam.position, player.heat / 100.0, time)
 		return
 	if stopped:
 		dt = 0.0
@@ -1025,4 +1031,5 @@ func _camera(dt: float, stopped: bool) -> void:
 	cam.position += Vector3(randf_range(-s, s), randf_range(-s, s) * 0.6, randf_range(-s, s))
 	cam.fov = lerpf(cam.fov, clampf(T.v.cam_fov + T.v.cam_fov_speed * fast * fast, 30, 140), 1.0 - exp(-6.0 * dt))
 	flames.draw()
-	player.scarf.draw(cam.position, player.heat / 100.0)
+	glints.draw()
+	player.scarf.draw(cam.position, player.heat / 100.0, time)

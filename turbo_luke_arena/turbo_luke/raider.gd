@@ -4,6 +4,18 @@ extends Node3D
 
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
+const Models = preload("models.gd")
+
+## Who rides what (models r_name and a_name in art/raiders.glb)
+const CREW := {
+	"bruiser": ["mohawk", "red", "beard", "blonde"], "rocketeer": ["rocketeer"], "skimmer": ["skimmer"],
+	"bertha": ["bertha"], "hornet": ["hornet"], "miner": ["miner"],
+}
+## Axle height and position, front then back, so the wheels can turn
+const MACHINES := {
+	"bruiser": [Vector2(1.0, -3.0), Vector2(1.2, 2.5)], "skimmer": [Vector2(0.95, -3.15), Vector2(1.1, 2.45)],
+	"bertha": [Vector2(0.95, -2.75), Vector2(1.32, 2.35)],
+}
 
 ## What each kind is like. Everything is compared with an ordinary bruiser, which is 1.
 const KINDS := {
@@ -55,9 +67,11 @@ var hit_side := 1.0
 
 var body: Node3D
 var bat: Node3D
-var hull: StandardMaterial3D
-var lamp: StandardMaterial3D
-var bat_mat: StandardMaterial3D
+var bits: Array[MeshInstance3D] = [] # the bike, the rider, and the arm with the bat
+var who := "" # which of the crew
+var axle := Vector2.ONE
+var rolled := 0.0
+var lamp_c := Color.WHITE
 
 func setup(game, k: String) -> void:
 	g = game
@@ -73,90 +87,22 @@ func setup(game, k: String) -> void:
 	skin.scale = Vector3.ONE * about.scale
 	body.add_child(skin)
 	skin.name = "Skin" # fixed names, so the replay's copies can find their parts
-	hull = K.mat(Color(about.hull), 0.0, 0.45, 0.1)
-	hull.emission_enabled = true
-	hull.emission = Color.BLACK
-	lamp = K.glow(Color(about.lamp))
-	var tyre := K.mat(Color("2a1c2c"))
-	var steel := K.mat(Color("b8a6b4"), 0.0, 0.35, 0.3)
-	var leather := K.mat([Color("a33a22"), Color("6b2a35"), Color("b0601f")].pick_random(), 0.0, 0.3)
-	var flesh := K.mat([Color("d99a72"), Color("8f5a3c"), Color("f0b995")].pick_random())
-	var hair := K.mat([Color("1a0d12"), Color("c2381d"), Color("e8c15a")].pick_random())
-	# long, low, wide and heavy
-	K.put(skin, K.box(1.9, 1.2, 3.8), hull, Vector3(0, 1.35, 0.1))
-	K.put(skin, K.box(1.3, 0.7, 2.2), hull, Vector3(0, 1.5, -2.2), Vector3(-10, 0, 0))
-	K.put(skin, K.box(2.7, 0.8, 1.2), steel, Vector3(0, 1.05, 0.0))
-	K.put(skin, K.cyl(1.0, 1.0, 0.8, 16), tyre, Vector3(0, 1.0, -3.0), Vector3(0, 0, 90))
-	K.put(skin, K.cyl(1.2, 1.2, 1.7, 16), tyre, Vector3(0, 1.2, 2.5), Vector3(0, 0, 90))
-	K.put(skin, K.cyl(0.55, 0.55, 1.75, 10), steel, Vector3(0, 1.2, 2.5), Vector3(0, 0, 90))
-	K.put(skin, K.box(2.4, 0.9, 0.25), steel, Vector3(0, 1.5, -3.9), Vector3(-15, 0, 0))
-	K.put(skin, K.ball(0.42), lamp, Vector3(-0.45, 2.1, -3.0))
-	K.put(skin, K.ball(0.42), lamp, Vector3(0.45, 2.1, -3.0))
-	for s in [-1.0, 1.0]:
-		K.put(skin, K.cyl(0.26, 0.2, 3.4, 10), steel, Vector3(1.25 * s, 1.5, 1.8), Vector3(75, 0, 0))
-		K.put(skin, K.cyl(0.27, 0.27, 0.3, 10), lamp, Vector3(1.25 * s, 1.95, 3.4), Vector3(75, 0, 0))
-	# hot stripes so the pack reads at a distance
-	K.put(skin, K.box(2.0, 0.16, 3.9), lamp, Vector3(0, 1.75, 0.1))
-	K.put(skin, K.box(0.5, 0.35, 0.1), K.glow(Color("ff2a2a")), Vector3(0, 2.1, 2.1))
-	# rider
-	var wide := randf_range(0.55, 0.8)
-	K.put(skin, K.cyl(wide, 0.42, 1.4, 10), leather, Vector3(0, 2.7, 0.6), Vector3(-8, 0, 0))
-	K.put(skin, K.ball(0.42), flesh, Vector3(0, 3.7, 0.45))
-	for s2 in [-1.0, 1.0]:
-		K.put(skin, K.ball(0.36), steel, Vector3((wide + 0.1) * s2, 3.2, 0.5))
-		K.put(skin, K.cyl(0.24, 0.28, 1.5, 8), leather, Vector3(0.75 * s2, 1.9, 0.3), Vector3(-60, 0, 8 * s2))
-	if randf() < 0.5:
-		K.put(skin, K.ball(0.46), hair, Vector3(0, 3.85, 0.55))
-		K.put(skin, K.cyl(0.22, 0.06, 1.5, 8), hair, Vector3(0, 3.6, 1.35), Vector3(65, 0, 0))
-	else:
-		K.put(skin, K.box(0.22, 0.5, 1.0), hair, Vector3(0, 4.15, 0.5))
-	if kind == "rocketeer":
-		for s3 in [-1.0, 1.0]:
-			K.put(skin, K.cyl(0.45, 0.45, 3.2, 10), hull, Vector3(1.5 * s3, 2.8, 0.6), Vector3(90, 0, 0))
-			K.put(skin, K.cyl(0.48, 0.48, 0.25, 10), K.glow(K.PINK), Vector3(1.5 * s3, 2.8, -1.0), Vector3(90, 0, 0))
-	bat = Node3D.new()
-	bat.position = Vector3(0, 3.1, 0.3)
-	skin.add_child(bat)
-	bat.name = "Bat"
-	bat_mat = K.mat(Color("b9a0a8"), 0.0, 0.3, 0.6)
-	bat_mat.emission_enabled = true
-	bat_mat.emission = Color.BLACK
-	if kind == "bertha":
-		K.put(bat, K.cyl(0.16, 0.16, 3.6, 8), leather, Vector3(0, 0, -2.2), Vector3(90, 0, 0))
-		K.put(bat, K.box(1.5, 1.1, 1.1), bat_mat, Vector3(0, 0, -4.4))
-	elif fights():
-		K.put(bat, K.cyl(0.17, 0.17, 1.1, 8), leather, Vector3(0, 0, -0.9), Vector3(90, 0, 0))
-		if randf() < 0.5:
-			K.put(bat, K.cyl(0.14, 0.27, 3.0, 10), bat_mat, Vector3(0, 0, -2.8), Vector3(90, 0, 0))
-		else:
-			K.put(bat, K.cyl(0.13, 0.13, 3.4, 8), bat_mat, Vector3(0, 0, -3.0), Vector3(90, 0, 0))
-			K.put(bat, K.box(0.7, 0.45, 0.45), bat_mat, Vector3(0, 0, -4.5))
-	_extras(steel)
+	who = CREW[kind].pick_random()
+	var m := MACHINES.get(kind, MACHINES.bruiser) as Array
+	var paint: ShaderMaterial = g.look.one("paint")
 	# layer 4 is "live action": the replay camera hides it and shows its own recording
-	for m in body.find_children("*", "MeshInstance3D", true, false):
-		m.layers = 8
-
-func _extras(steel: Material) -> void:
-	match kind:
-		"skimmer":
-			K.put(skin, K.box(0.2, 1.4, 1.6), lamp, Vector3(0, 2.6, 2.6), Vector3(-30, 0, 0))
-			K.put(skin, K.box(3.4, 0.14, 0.7), hull, Vector3(0, 1.6, -2.6), Vector3(0, 0, 0))
-		"bertha":
-			for s in [-1.0, 1.0]:
-				K.put(skin, K.cyl(1.25, 1.25, 1.0, 16), K.mat(Color("2a1c2c")), Vector3(1.9 * s, 1.25, 2.5), Vector3(0, 0, 90))
-				K.put(skin, K.box(0.5, 1.5, 3.0), steel, Vector3(1.5 * s, 1.7, 0.2))
-			K.put(skin, K.box(3.6, 1.6, 0.4), hull, Vector3(0, 1.6, -4.1), Vector3(-20, 0, 0))
-			for i in 5:
-				K.put(skin, K.cyl(0.0, 0.25, 0.9, 6), lamp, Vector3(-1.4 + i * 0.7, 1.7, -4.6), Vector3(-90, 0, 0))
-		"hornet":
-			# a six-barrelled box on the back
-			K.put(skin, K.box(2.6, 1.7, 2.0), hull, Vector3(0, 3.6, 2.0), Vector3(12, 0, 0))
-			for i in 6:
-				K.put(skin, K.cyl(0.3, 0.3, 0.3, 10), K.glow(K.PINK), Vector3(-0.8 + (i % 3) * 0.8, 3.45 + (i / 3) * 0.8, 0.95), Vector3(102, 0, 0))
-		"miner":
-			K.put(skin, K.box(2.2, 1.2, 1.8), steel, Vector3(0, 2.2, 3.0))
-			for i in 3:
-				K.put(skin, K.ball(0.45), K.glow(Color("ff2a2a")), Vector3(-0.7 + i * 0.7, 3.0, 3.0))
+	bits = [Models.put(skin, Models.mesh("raiders", kind), paint, 8), Models.put(skin, Models.mesh("raiders", "r_" + who), paint, 8)]
+	bat = Node3D.new()
+	bat.name = "Bat"
+	skin.add_child(bat)
+	if fights():
+		bat.position = Models.hinge("raiders", "a_" + who)
+		bits.append(Models.put(bat, Models.mesh("raiders", "a_" + who), paint, 8))
+	for b in bits:
+		b.set_instance_shader_parameter("rim", Color(Color(about.lamp).lerp(Color("ff6a1f"), 0.5), 0.85))
+	bits[0].set_instance_shader_parameter("axles", Vector4(m[0].y, m[1].y, 0, 0))
+	axle = Vector2(m[0].x, m[1].x)
+	lamp_c = Color(about.lamp)
 
 func fights() -> bool:
 	return kind in ["bruiser", "skimmer", "bertha"]
@@ -468,7 +414,7 @@ func _pose(dt: float) -> void:
 		var mid: Vector3 = Vector3(0, 1.7, 0) * about.scale
 		body.transform = Transform3D(tum, mid - tum * mid)
 		bat.rotation = Vector3(0.5, tum_age * 13.0, 0)
-		bat_mat.emission_energy_multiplier = 0.0
+		_shine(dt)
 		return
 	var p = g.player
 	var lean := 0.0
@@ -492,14 +438,37 @@ func _pose(dt: float) -> void:
 	elif state == "held":
 		want = Vector3(0.3 + 0.4 * sin(g.time * 7.0), aim + 0.9 * sin(g.time * 7.0), 0)
 	bat.rotation = bat.rotation.lerp(want, 1.0 - exp(-quick * dt))
-	bat_mat.emission = Color(1.0, 0.75, 0.3)
-	bat_mat.emission_energy_multiplier = 2.2 if state == "windup" else 0.0
-	var h := clampf(heat / 100.0, 0.0, 1.0)
-	hull.emission = Color(1.0, 0.2 + 0.5 * h * h, 0.05 + 0.3 * h * h)
-	hull.emission_energy_multiplier = 0.12 + h * h * 2.6
-	lamp.albedo_color = Color.WHITE if state == "windup" or (salvo > 0 and fmod(g.time, 0.1) < 0.05) else Color(about.lamp)
+	_shine(dt)
 	if shaky() and randf() < dt * 16.0:
 		g.fx.smoke(at + Vector3.UP * 2.0, 1)
+
+## Heat glow, warning flashes and turning wheels.
+func _shine(dt: float) -> void:
+	rolled = fmod(rolled + vel.length() * dt / about.scale * (0.35 if state in ["tumble", "burning"] else 1.0), 6000.0)
+	var h := clampf(heat / 100.0, 0.0, 1.0)
+	var warn := 1.0 if state == "windup" or (salvo > 0 and fmod(g.time, 0.1) < 0.05) else 0.0
+	for b in bits:
+		b.set_instance_shader_parameter("heat", h)
+	if bits.size() > 2:
+		bits[2].set_instance_shader_parameter("flash", warn)
+		bits[2].set_instance_shader_parameter("flash_c", Color(1.0, 0.92, 0.55, 1.0))
+	else:
+		bits[1].set_instance_shader_parameter("flash", warn * 0.6)
+	bits[0].set_instance_shader_parameter("wheels", Vector4(rolled, axle.x, axle.y, 0))
+	if kind == "miner":
+		bits[0].set_instance_shader_parameter("axles", Vector4(-3.0, 2.5, fmod(g.time * 14.0, TAU), 0))
+
+## Shadow and headlamps.
+func glow(gl) -> void:
+	var s: float = about.scale
+	gl.shade(self, 3.0 * s, 5.4 * s)
+	if state in ["tumble", "burning"]:
+		gl.halo(at + Vector3.UP * 1.6 * s, 4.5 * s, Color(1.0, 0.45, 0.12), 0.55)
+		return
+	var x := body.global_transform * skin.transform
+	var warm: float = 0.55 + 0.45 * clampf(heat / 60.0, 0.0, 1.0)
+	gl.halo(x * Vector3(0, 2.1, -3.0), 2.6 * s, lamp_c, 0.62)
+	gl.halo(x * Vector3(0, 2.0, 3.8), 2.4 * s, Color(1.0, 0.16, 0.12), 0.55 * warm)
 
 func add_heat(a: float, why := "BURNED OUT!") -> void:
 	if state == "burning" or dead:

@@ -159,7 +159,7 @@ func record() -> void:
 	who[0] = [p.transform, p.body.transform]
 	var line := []
 	if p.has_raider():
-		line = [p.body.global_transform * Vector3(0, 2.2, 0.35), p.hook_pos()]
+		line = [p.body.global_transform * p.NECK, p.hook_pos()]
 	frames.append({"t": g.time, "who": who, "rope": line})
 	# forget anything too old to be needed
 	var keep: float = (play if play >= 0.0 else g.time) - 1.0
@@ -270,12 +270,16 @@ func _show(dt: float) -> void:
 	for w in g.world.broken:
 		if w.t > play and not w.has("seen") and is_instance_valid(w.node):
 			w["seen"] = true
-			var d: Node3D = w.node.duplicate(0)
-			d.visible = true
-			for m in d.find_children("*", "MeshInstance3D", true, false):
-				m.layers = STAGE
-			g.world.add_child(d)
-			props.append({"node": d, "t": w.t})
+			if w.node is Node3D:
+				var d: Node3D = w.node.duplicate(0)
+				d.visible = true
+				for m in d.find_children("*", "MeshInstance3D", true, false):
+					m.layers = STAGE
+				g.world.add_child(d)
+				props.append({"node": d, "t": w.t})
+			else:
+				for d in w.node.copies(g.world, STAGE):
+					props.append({"node": d, "t": w.t})
 	for w in props:
 		if w.t <= play and is_instance_valid(w.node):
 			w.node.visible = false

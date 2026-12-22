@@ -5,6 +5,9 @@ extends Node3D
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
 const Scarf = preload("scarf.gd")
+const Models = preload("models.gd")
+const NECK := Vector3(0, 2.36, 0.12) # where the scarf is tied
+const JETS := [[Vector3(-1.2, 0.72, 2.14), 0.42], [Vector3(1.2, 0.72, 2.14), 0.42], [Vector3(0, 0.96, 2.25), 0.17]] # where each flame starts, and how wide
 const RAD := 1.5
 
 var g # main game
@@ -53,59 +56,30 @@ var stamp_t := 0.0
 
 var body: Node3D
 var scarf: MeshInstance3D
-var pipes: Array[StandardMaterial3D] = []
-var flames: Array[MeshInstance3D] = []
-var light: OmniLight3D
+var bits: Array[MeshInstance3D] = [] # the bike, and Luke on it
+var jets: Array[MeshInstance3D] = []
+var jet_long := 0.0
+var fans := 0.0
+var glare := 0.0 # how hot the pipes look, 0 to 1
 
 func setup(game) -> void:
 	g = game
 	body = Node3D.new()
 	add_child(body)
-	var white := K.mat(Color("f1ecff"), 0.0, 0.25, 0.3)
-	var teal := K.mat(K.TEAL, 0.35, 0.3)
-	var dark := K.mat(Color("231a3a"), 0.0, 0.4, 0.5)
-	# bike: long needle nose, twin exhausts
-	K.put(body, K.cyl(0.05, 0.55, 3.4, 10), white, Vector3(0, 0.85, -1.9), Vector3(-90, 0, 0))
-	K.put(body, K.cyl(0.55, 0.7, 2.0, 10), white, Vector3(0, 0.85, 0.8), Vector3(-90, 0, 0))
-	K.put(body, K.box(0.14, 0.5, 2.2), teal, Vector3(0, 1.3, -1.6), Vector3(12, 0, 0))
-	K.put(body, K.box(2.6, 0.12, 0.7), teal, Vector3(0, 0.75, 0.3))
-	K.put(body, K.box(1.7, 0.1, 0.12), dark, Vector3(0, 1.75, -0.75))
-	K.put(body, K.box(0.1, 0.9, 0.9), teal, Vector3(0, 1.55, 1.6), Vector3(-25, 0, 0))
-	for s in [-1.0, 1.0]:
-		var pm := K.mat(Color("6d6490"), 0.0, 0.35, 0.7)
-		pm.emission_enabled = true
-		pm.emission = Color.BLACK
-		pipes.append(pm)
-		K.put(body, K.cyl(0.62, 0.42, 3.0, 14), pm, Vector3(1.25 * s, 0.75, 0.9), Vector3(90, 0, 0))
-		K.put(body, K.cyl(0.42, 0.2, 0.7, 14), dark, Vector3(1.25 * s, 0.75, -0.9), Vector3(90, 0, 0))
-		var fl := K.put(body, K.cyl(0.02, 0.5, 1.0, 12), _jet_mat(), Vector3(1.25 * s, 0.75, 2.4), Vector3(90, 0, 0))
-		flames.append(fl)
-	# Luke
-	var suit := K.mat(Color("f7f3ff"), 0.0, 0.5)
-	var skin := K.mat(Color("f0b48c"))
-	K.put(body, K.cyl(0.42, 0.28, 0.95, 10), suit, Vector3(0, 1.85, 0.25), Vector3(-32, 0, 0))
-	K.put(body, K.ball(0.3), skin, Vector3(0, 2.5, -0.12))
-	K.put(body, K.ball(0.35), teal, Vector3(0, 2.6, -0.04))
-	K.put(body, K.box(0.62, 0.2, 0.2), K.glow(K.GOLD), Vector3(0, 2.62, -0.33))
-	K.put(body, K.box(0.86, 0.16, 0.1), K.mat(K.PINK, 0.4), Vector3(0, 1.95, 0.55), Vector3(-32, 0, 0))
-	for s2 in [-1.0, 1.0]:
-		K.put(body, K.cyl(0.11, 0.13, 1.0, 8), suit, Vector3(0.55 * s2, 1.95, -0.35), Vector3(62, 0, 14 * s2))
-		K.put(body, K.cyl(0.15, 0.19, 1.1, 8), suit, Vector3(0.45 * s2, 1.2, 0.35), Vector3(-55, 0, 10 * s2))
-	light = OmniLight3D.new()
-	light.position = Vector3(0, 1.4, 2.8)
-	light.omni_range = 14
-	light.light_color = K.ORANGE
-	add_child(light)
 	# layer 2 lets the rear mirror look straight through him
-	for m in body.find_children("*", "MeshInstance3D", true, false):
-		m.layers = 2
+	var paint: ShaderMaterial = g.look.one("hero")
+	for part in ["bike", "rider"]:
+		var m := Models.put(body, Models.mesh("luke", part), paint, 2)
+		m.set_instance_shader_parameter("rim", Color(0.55, 1.0, 0.96, 0.75))
+		bits.append(m)
+	for j in JETS:
+		var f := Models.put(body, Models.mesh("luke", "jet"), g.look.one("jet"), 2)
+		f.position = j[0]
+		f.extra_cull_margin = 12.0
+		jets.append(f)
 	scarf = Scarf.new()
 	add_child(scarf)
-
-func _jet_mat() -> StandardMaterial3D:
-	var m := K.glow(Color(1, 0.6, 0.2, 0.8))
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return m
+	scarf.cloth = g.look.one("scarf")
 
 func place(p: Vector3, y: float, speed: float) -> void:
 	pos = p
@@ -684,22 +658,25 @@ func _pose(dt: float) -> void:
 	body.position.y = 0.35 + 0.08 * sin(g.time * 9.0) + absf(bank) * 0.35
 	var h := heat / 100.0
 	var gl := clampf((heat - T.v.burn_from * 0.6) / (100.0 - T.v.burn_from * 0.6), 0, 1)
-	for m in pipes:
-		m.emission = Color(1.0, 0.16, 0.02).lerp(Color(1.0, 0.85, 0.5), gl * gl)
-		m.emission_energy_multiplier = gl * 2.6 if cutout <= 0.0 else 0.15
-	for fl in flames:
-		var ln := 0.0 if cutout > 0.0 else (lerpf(3.2, 6.5, h) if turbo_on else 1.0)
-		ln *= 0.8 + 0.35 * randf()
-		var wide := (1.6 if flaming() else 1.1) if turbo_on else 0.75
-		fl.scale = Vector3(wide, maxf(ln, 0.01), wide)
-		fl.position.z = 2.35 + ln * 0.5
-		(fl.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.9, 1.0, 0.75).lerp(Color(1.0, 0.5, 0.12, 0.9), clampf(h * 1.6, 0, 1))
-	light.light_energy = 0.0 if cutout > 0.0 else (0.8 + 3.0 * gl + (1.5 if turbo_on else 0.0))
+	glare = gl if cutout <= 0.0 else 0.0
+	fans += dt * (14.0 + speed() * 0.45) * (0.25 if cutout > 0.0 else 1.0)
+	bits[0].set_instance_shader_parameter("heat", glare)
+	bits[0].set_instance_shader_parameter("axles", Vector4(0, 0, fmod(fans, TAU), 0))
+	var want := 0.0 if cutout > 0.0 else (lerpf(3.4, 6.8, h) if turbo_on else 1.1)
+	jet_long = lerpf(jet_long, want, 1.0 - exp(-14.0 * dt))
+	var wide := (1.55 if flaming() else 1.15) if turbo_on else 0.85
+	for i in jets.size():
+		var small := i == 2
+		jets[i].visible = jet_long > 0.06
+		jets[i].scale = Vector3(JETS[i][1] * wide, JETS[i][1] * wide, 1.0)
+		jets[i].set_instance_shader_parameter("heat", h if not small else h * 0.5)
+		jets[i].set_instance_shader_parameter("push", 1.0 if turbo_on else 0.25)
+		jets[i].set_instance_shader_parameter("reach", jet_long * (0.34 if small else 1.0) * randf_range(0.88, 1.1))
 	# scarf
 	defend_t -= dt
 	defend_cd -= dt
 	stamp_t -= dt
-	var neck := body.global_transform * Vector3(0, 2.2, 0.35)
+	var neck := body.global_transform * NECK
 	var frame: Basis = g.world.frame(pos, area)
 	var mode := "loose"
 	var tip := neck
@@ -718,3 +695,18 @@ func _pose(dt: float) -> void:
 		mode = "stamp"
 		tip = g.world.lift(Vector3(pos.x, g.world.ground(pos, area), pos.z) + fwd() * 0.5, area)
 	scarf.tick(dt, neck, lerpf(2.4, 5.5, h), frame * vel, mode, tip, g.time)
+
+## Shadow, the glow of the jets, and their light on the ground.
+func glow(gl) -> void:
+	gl.shade(self, 3.0, 4.6)
+	if not visible:
+		return
+	var h := heat / 100.0
+	var c := Color(0.15, 0.75, 1.0).lerp(Color(1.0, 0.45, 0.10), smoothstep(0.18, 0.55, h)).lerp(Color(1.0, 0.25, 0.35), smoothstep(0.75, 1.0, h))
+	var power := clampf(jet_long / 5.0, 0.0, 1.3)
+	for s in [-1.0, 1.0]:
+		gl.halo(body.global_transform * Vector3(1.2 * s, 0.72, 2.5), 1.3 + 1.5 * power + 0.8 * glare, c, 0.45 + 0.5 * power)
+	var floor_p := Vector3(pos.x, g.world.ground(pos, area), pos.z)
+	var near := 1.0 / (1.0 + maxf(pos.y - floor_p.y, 0.0) * 0.14)
+	var x: Transform3D = g.world.place(floor_p, area, yaw)
+	gl.pool(x.translated_local(Vector3(0, 0, 3.6 + power * 2.0)), Vector2(5.0, 6.5 + power * 3.0), c * (0.35 + 0.65 * power) * near, 0.0)

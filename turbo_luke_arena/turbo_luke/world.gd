@@ -7,6 +7,8 @@ const T = preload("tuning.gd")
 const HALF := 18.0 # half the width of the tunnel road
 const CELL := 45.0
 const Terrain = preload("terrain.gd")
+const Models = preload("models.gd")
+const Batch = preload("batch.gd")
 
 ## Where something is. Everything drives about on a flat map; the area says how to bend it.
 ## ARENA includes the ramp round the edge. PARK + n is the wall of the nth bowl or half-pipe.
@@ -38,12 +40,7 @@ var bricks: Array[Dictionary] = [] # breakable wall sections and scrap towers
 var door: Node3D
 var beacon: MeshInstance3D
 var rng := RandomNumberGenerator.new()
-var _brick := K.mat(Color("8c3b62"), 0.0, 0.8)
-var _brick_top := K.glow(Color("c65a86"))
-var _brick_line := K.glow(K.ORANGE)
-var _wall_mat: ShaderMaterial
-var _ridge := K.glow(K.TEAL)
-var _skyline := K.mat(Color("2a1140"), 0.35, 1.0)
+var heaps := {} # name -> batch.gd: every copy of each model, drawn together
 
 func arena_r(a: float) -> float:
 	return ter.edge(a)
@@ -64,12 +61,13 @@ func build(zone: int, terrain, looks) -> void:
 		var lo := Vector2(minf(a.x, b.x) - HALF, minf(a.z, b.z) - HALF)
 		var hi := Vector2(maxf(a.x, b.x) + HALF, maxf(a.z, b.z) + HALF)
 		rects.append(Rect2(lo, hi - lo))
-	_paint()
 	_ground()
 	_walls()
 	_parks()
 	_fill_ring()
 	_fill_dash()
+	for k in heaps:
+		heaps[k].done()
 	for list in [rocks, posts, drums, bars, ramps, bricks]:
 		for o in list:
 			var c := _cell(o.p)
@@ -350,10 +348,7 @@ func add_mine(p: Vector3) -> void:
 	var n := Node3D.new()
 	n.position = p
 	add_child(n)
-	K.put(n, K.cyl(0.9, 1.2, 0.6, 10), K.mat(Color("2a1c2c"), 0.0, 0.4, 0.4), Vector3(0, 0.3, 0))
-	K.put(n, K.ball(0.45), K.glow(Color("ff2a2a")), Vector3(0, 0.75, 0))
-	for i in 4:
-		K.put(n, K.box(0.2, 0.9, 0.2), K.glow(K.ORANGE), Vector3(0.95, 0.5, 0).rotated(Vector3.UP, i * PI / 2.0))
+	Models.put(n, Models.mesh("props", "mine"), look.one("many"))
 	var o := {"p": p, "r": 1.3, "h": 1.9, "kind": "drum", "node": n, "dead": false, "back": 0.0, "mine": true, "life": 16.0}
 	drums.append(o)
 	var c := _cell(p)
@@ -397,8 +392,6 @@ func tick(dt: float, t: float) -> void:
 				if o.back <= 0.0:
 					o.dead = false
 					o.node.visible = true
-	for g in gems:
-		g.node.rotation.y = t * 2.5
 	if beacon:
 		beacon.visible = gate_open and beam_on
 		beacon.scale.x = 1.0 + 0.25 * sin(t * 6.0)
@@ -410,9 +403,47 @@ func open_gate() -> void:
 
 # ---------------------------------------------------------------- building
 
-func _paint() -> void:
-	_skyline = K.mat(Color(spec.wall[0]), 0.35, 1.0)
-	_ridge = K.glow(Color(spec.zig))
+## The pile of copies a model belongs to, started the first time it's asked for.
+func heap(kind: String) -> Node3D:
+	if not heaps.has(kind):
+		var b := Batch.new()
+		add_child(b)
+		match kind:
+			"halo":
+				b.setup(QuadMesh.new(), look.one("halo"), false)
+				b.sorting_offset = 3.0
+			"pool":
+				var q := PlaneMesh.new()
+				q.size = Vector2(2, 2)
+				b.setup(q, look.one("blob"), false)
+				b.sorting_offset = -3.0
+			"glass":
+				var g := BoxMesh.new()
+				g.size = Vector3(4.36, 1.0, 1.5)
+				b.setup(g, look.one("glass"))
+			"crystal":
+				b.setup(Models.mesh("props", kind), look.one("crystal"))
+			"block_a", "block_b", "block_c":
+				b.setup(Models.mesh("props", kind), look.one("city"))
+			"board":
+				b.setup(Models.mesh("props", kind), look.one("board"))
+			_:
+				b.setup(Models.mesh("props", kind), look.one("many"))
+		heaps[kind] = b
+	return heaps[kind]
+
+func _luck() -> Color:
+	return Color(randf(), randf(), randf(), 0)
+
+## A soft shadow stretching away from the sun, plus any light the thing gives off.
+func _shadow(n, p: Vector3, wide: float, tall: float, dark := 0.72, light := Color.BLACK, spread := 0.0) -> void:
+	var long := wide + tall * 0.75
+	n.add(heap("pool"), Transform3D(Basis.from_scale(Vector3(wide * 1.45, 1, long * 1.2)), p + Vector3(0, 0.07, long - wide)), Color(0, 0, 0, dark))
+	if spread > 0.0:
+		n.add(heap("pool"), Transform3D(Basis.from_scale(Vector3(spread, 1, spread)), p + Vector3.UP * 0.09), Color(light.r, light.g, light.b, 0))
+
+func _halo(n, p: Vector3, size: float, c: Color, strength := 0.8) -> void:
+	n.add(heap("halo"), Transform3D(Basis.from_scale(Vector3.ONE * size), p), Color(c.r, c.g, c.b, strength))
 
 func col(k: String, i: int) -> Vector3:
 	var c := Color(spec[k][i] if spec[k] is Array else spec[k])
@@ -435,16 +466,10 @@ func _ground() -> void:
 		var c := r.get_center()
 		K.put(self, pm, m, Vector3(c.x, -0.06, c.y))
 
-func _quad(st: SurfaceTool, a: Vector3, b: Vector3, lo: float, hi: float) -> void:
-	var u := Vector3.UP
-	for p in [a + u * lo, b + u * lo, b + u * hi, a + u * lo, b + u * hi, a + u * hi]:
-		st.add_vertex(p)
-
 func _walls() -> void:
-	var dark := SurfaceTool.new()
-	var neon := SurfaceTool.new()
-	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
-	neon.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const TOP := 13.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs: Array = []
 	for ri in rects.size():
 		var r := rects[ri]
@@ -466,71 +491,52 @@ func _walls() -> void:
 						covered = true
 				if not covered:
 					segs.append([q0, q1, -out * 0.2])
-	var k := 0
+	var u := 0.0
 	for s in segs:
-		var top := 9.0 + 3.0 * sin(k * 1.7) + 2.0 * sin(k * 0.6)
-		_quad(dark, s[0], s[1], -2.0, top)
-		# a neon zigzag along every wall
-		var y0 := 2.2 if k % 2 == 0 else 4.0
-		var y1 := 4.0 if k % 2 == 0 else 2.2
-		var a2: Vector3 = s[0] + s[2]
-		var b2: Vector3 = s[1] + s[2]
-		var w := Vector3.UP * 0.35
-		for p in [a2 + Vector3.UP * y0, b2 + Vector3.UP * y1, b2 + Vector3.UP * y1 + w,
-				a2 + Vector3.UP * y0, b2 + Vector3.UP * y1 + w, a2 + Vector3.UP * y0 + w]:
-			neon.add_vertex(p)
-		k += 1
-	var dm := K.glow(Color("2a1140"))
-	K.put(self, dark.commit(), dm)
-	var nm := K.glow(K.PINK * 1.3)
-	K.put(self, neon.commit(), nm)
+		var u2: float = u + (s[1] - s[0]).length()
+		var nrm := Vector3(s[2].x, 0, s[2].z).normalized()
+		for q in [[s[0], u, -1.0], [s[1], u2, -1.0], [s[1], u2, TOP], [s[0], u, -1.0], [s[1], u2, TOP], [s[0], u, TOP]]:
+			st.set_normal(nrm)
+			st.set_uv(Vector2(q[1], q[2]))
+			st.add_vertex(q[0] + Vector3.UP * q[2])
+		u = u2
+	K.put(self, st.commit(), look.mat("wall", {"lip": TOP, "zig_at": 0.22, "zig_high": 2.6, "zig_long": 12.0, "low_c": col("wall", 0), "high_c": col("wall", 1), "zig_c": Vector3(1.0, 0.24, 0.60)}, ["zig_c"]))
 	_rim()
 	beacon = K.put(self, K.cyl(7, 14, 420, 12), K.glow(Color(0.2, 0.9, 0.85, 0.22), true), Vector3(GATE.x, 210, GATE.z - vr - 10))
 	beacon.visible = false
-	# arches over the dash
-	var am := K.glow(K.TEAL)
-	var am2 := K.glow(K.PINK)
+	# hoops of light over the dash
 	for i in PATH.size() - 1:
 		var a3: Vector3 = PATH[i]
 		var b3: Vector3 = PATH[i + 1]
 		var dir := (b3 - a3).normalized()
 		var yaw := K.yaw_of(dir)
+		var turned := Basis(Vector3.UP, yaw)
 		var d := 60.0 if i == 0 else 40.0
 		while d < a3.distance_to(b3) - 25.0:
-			var arch := Node3D.new()
-			arch.position = a3 + dir * d
-			arch.rotation.y = yaw
-			add_child(arch)
-			var m2 := am if int(d / 40.0) % 2 == 0 else am2
-			K.put(arch, K.box(0.7, 13, 0.7), m2, Vector3(-HALF + 0.6, 6.5, 0))
-			K.put(arch, K.box(0.7, 13, 0.7), m2, Vector3(HALF - 0.6, 6.5, 0))
-			K.put(arch, K.box(HALF * 2.0, 0.7, 0.7), m2, Vector3(0, 13, 0))
+			var tint := K.TEAL if int(d / 40.0) % 2 == 0 else K.PINK
+			var at := a3 + dir * d
+			heap("arch").add(Transform3D(turned, at), tint)
+			for s in [-1.0, 1.0]:
+				heap("pool").add(Transform3D(turned.scaled_local(Vector3(14, 1, 9)), at + K.right(yaw) * 15.0 * s + Vector3.UP * 0.05), Color(tint.r * 0.42, tint.g * 0.42, tint.b * 0.42, 0))
 			d += 40.0
 		# corner arrows on the outside wall
 		if i < PATH.size() - 2:
 			var nxt: Vector3 = (PATH[i + 2] - b3).normalized()
+			var sgn := signf(nxt.dot(K.right(yaw)))
 			for j in 3:
-				var arrow := Node3D.new()
-				arrow.position = b3 + dir * (HALF - 0.6) + nxt * (-9.0 + j * 9.0) + Vector3.UP * 6.0
-				arrow.rotation.y = yaw
-				add_child(arrow)
-				var sgn := signf(nxt.dot(K.right(yaw)))
-				K.put(arrow, K.box(5.5, 1.1, 0.3), K.glow(K.GOLD), Vector3(0, 1.6, 0), Vector3(0, 0, -40.0 * sgn))
-				K.put(arrow, K.box(5.5, 1.1, 0.3), K.glow(K.GOLD), Vector3(0, -1.6, 0), Vector3(0, 0, 40.0 * sgn))
+				var at := b3 + dir * (HALF - 0.6) + nxt * (-9.0 + j * 9.0) + Vector3.UP * 6.0
+				heap("arrow").add(Transform3D(turned.scaled_local(Vector3(sgn, 1, 1)), at))
 	# finish
 	var e2: Vector3 = PATH[PATH.size() - 1]
 	K.put(self, K.box(HALF * 2.0, 16, 0.5), K.glow(Color(0.5, 1, 0.95)), e2 + Vector3(0, 8, -HALF + 2.0))
 
 func add_post(p: Vector3, solid := true) -> void:
 	p.y = ter.h(p) if arena_depth(p) > 0.0 else 0.0
-	var n := Node3D.new()
-	n.position = p
-	add_child(n)
-	K.put(n, K.cyl(0.5, 0.9, 11, 10), K.mat(Color("5b4a78"), 0.0, 0.4, 0.5), Vector3(0, 5.5, 0))
-	K.put(n, K.cyl(0.75, 0.75, 0.7, 12), K.glow(K.TEAL), Vector3(0, 3.0, 0))
-	K.put(n, K.ball(1.1), K.glow(K.TEAL), Vector3(0, 11.4, 0))
+	var n := Batch.Prop.new()
+	n.add(heap("post"), Transform3D(Basis(Vector3.UP, posts.size() * 1.3), p))
+	_shadow(n, p, 2.0, 9.0, 0.6, Color(0.05, 0.42, 0.40), 7.0)
+	_halo(n, p + Vector3.UP * 11.3, 5.0, K.TEAL)
 	posts.append({"p": p, "r": 0.9 if solid else -5.0, "h": 11.0, "kind": "post", "node": n})
-
 
 ## Finishes a mesh with rounded shading.
 func _smooth(st: SurfaceTool) -> ArrayMesh:
@@ -564,10 +570,15 @@ func _rim() -> void:
 		if i % 7 == 0 and not (o0.z < 0.0 and absf(o0.x) * e0 < 70.0):
 			# skyline behind the ramp
 			var tall := 14.0 + 26.0 * absf(sin(i * 1.7)) * absf(sin(i * 0.31))
-			var b := K.put(self, K.box(rng.randf_range(16, 30), tall + vr, 18), _skyline, o0 * (e0 + vr + 26.0 + 16.0 * absf(sin(i * 2.3))) + Vector3.UP * (tall + vr) * 0.5 * 0.9)
-			b.rotation.y = K.yaw_of(o0)
+			var wide := rng.randf_range(16, 30)
+			var at := o0 * (e0 + vr + 26.0 + 16.0 * absf(sin(i * 2.3)))
+			tall *= 1.35
+			heap(["block_a", "block_b", "block_c", "block_b"][i % 4]).add(Transform3D(Basis(Vector3.UP, K.yaw_of(o0)).scaled_local(Vector3(wide, tall + vr, 18)), at), Color.WHITE, Color(fmod(i * 0.377, 1.0), 0, 0, 0))
+			if i % 49 == 0:
+				# a hoarding stands on the rim, facing in
+				var foot := o0 * (e0 + vr + 5.0) + Vector3.UP * (vr - 3.0)
+				heap("board").add(Transform3D(Basis(Vector3.UP, K.yaw_of(o0) + PI), foot), Color.WHITE, Color((i / 49 * 3 % 8 + 0.5) / 8.0, 0, 0, 0))
 	var m: ShaderMaterial = look.mat("wall", {"lip": lip(), "low_c": col("wall", 0), "high_c": col("wall", 1)})
-	_wall_mat = m
 	K.put(self, _smooth(main_st), m)
 	var dm2: ShaderMaterial = look.mat("wall", {"lip": lip(), "low_c": col("wall", 0), "high_c": col("wall", 1), "is_door": 1.0})
 	door = Node3D.new()
@@ -575,9 +586,9 @@ func _rim() -> void:
 	K.put(door, _smooth(door_st), dm2)
 	# frame round the opening
 	for s in [-1.0, 1.0]:
-		K.put(self, K.box(3.0, vr + 4.0, vr + 6.0), K.glow(Color("2a1140")), GATE + Vector3((HALF + 2.0) * s, vr * 0.5, -vr * 0.5 - 6.0))
-		K.put(self, K.box(1.0, vr + 6.0, 1.0), K.glow(K.TEAL), GATE + Vector3((HALF + 0.4) * s, vr * 0.5, -vr))
-	K.put(self, K.box(HALF * 2.0 + 6.0, 1.6, 1.6), K.glow(K.TEAL), GATE + Vector3(0, vr + 3.0, -vr))
+		K.put(self, K.box(3.0, vr + 4.0, vr + 6.0), K.glow(Color(spec.wall[0]).darkened(0.35)), GATE + Vector3((HALF + 2.0) * s, vr * 0.5, -vr * 0.5 - 6.0))
+		heap("gate").add(Transform3D(Basis.from_scale(Vector3(s, (vr + 12.0) / 32.0, 1)), GATE + Vector3((HALF + 3.6) * s, -0.5, -vr)))
+	heap("gatebeam").add(Transform3D(Basis(), GATE + Vector3(0, vr + 4.0, -vr)))
 
 ## Crisp meshes for the bowls and half-pipes: upright inside, lit lip, long slope outside.
 func _parks() -> void:
@@ -640,28 +651,17 @@ func _add_wall(p: Vector3, along: Vector3, count: int) -> void:
 	var tall := rng.randf_range(4.5, 7.0)
 	for i in count:
 		var q := p + along * (i - (count - 1) * 0.5) * 4.4
-		var n := Node3D.new()
-		n.position = q
-		n.rotation.y = K.yaw_of(along) + PI / 2.0
-		add_child(n)
 		var h := tall * rng.randf_range(0.75, 1.0)
-		K.put(n, K.box(4.3, h, 1.5), _brick, Vector3(0, h * 0.5, 0))
-		K.put(n, K.box(4.4, 0.4, 1.6), _brick_top, Vector3(0, h, 0))
-		K.put(n, K.box(4.32, 0.35, 1.56), _brick_line, Vector3(0, h * 0.5, 0))
+		var n := Batch.Prop.new()
+		var turned := Basis(Vector3.UP, K.yaw_of(along) + PI / 2.0)
+		n.add(heap("glass"), Transform3D(turned.scaled_local(Vector3(1, h, 1)), q + Vector3.UP * h * 0.5))
+		n.add(heap("pool"), Transform3D(turned.scaled_local(Vector3(4.6, 1, 6.5)), q + Vector3.UP * 0.08), Color(0.42, 0.10, 0.20, 0.35))
 		bricks.append({"p": q, "r": 2.2, "h": h, "kind": "brick", "node": n, "dead": false, "back": 0.0, "size": 5.0})
 
 func _add_tower(p: Vector3) -> void:
-	var n := Node3D.new()
-	n.position = p
-	add_child(n)
-	var y := 0.0
-	var i := 0
-	while y < 13.0:
-		var w := 5.2 - i * 0.55
-		K.put(n, K.box(w, 2.5, w), _brick if i % 2 else _skyline, Vector3(0, y + 1.25, 0), Vector3(0, i * 17, 0))
-		K.put(n, K.box(w + 0.15, 0.25, w + 0.15), _brick_line, Vector3(0, y + 2.4, 0), Vector3(0, i * 17, 0))
-		y += 2.6
-		i += 1
+	var n := Batch.Prop.new()
+	n.add(heap("tower"), Transform3D(Basis(Vector3.UP, bricks.size() * 2.1), p), Color.WHITE, _luck())
+	_shadow(n, p, 4.6, 12.0, 0.75, Color(0.30, 0.20, 0.34), 10.0)
 	bricks.append({"p": p, "r": 2.9, "h": 13.0, "kind": "tower", "node": n, "dead": false, "back": 0.0, "size": 5.0})
 
 func _free(p: Vector3, gap: float) -> bool:
@@ -688,74 +688,42 @@ func _spot(r0: float, r1: float, gap: float) -> Vector3:
 
 func _add_rock(p: Vector3, r: float) -> void:
 	var h := r * rng.randf_range(1.2, 2.0)
-	var n := Node3D.new()
-	n.position = p
-	n.rotation.y = rng.randf() * TAU
-	add_child(n)
-	var c := Color("4a2a63").lerp(Color("7a3a5e"), rng.randf())
-	K.put(n, K.cyl(r * 0.55, r * 1.05, h, 6), K.mat(c), Vector3(0, h * 0.5, 0), Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)))
-	K.put(n, K.cyl(r * 1.12, r * 1.12, 0.25, 6), K.glow(K.PINK), Vector3(0, 0.12, 0))
+	var turned := Basis(Vector3.UP, rng.randf() * TAU)
+	rng.randf()
+	var tip := Basis.from_euler(Vector3(deg_to_rad(rng.randf_range(-6, 6)), 0, deg_to_rad(rng.randf_range(-6, 6))) * 0.5)
+	var n := Batch.Prop.new()
+	n.add(heap(["rock_a", "rock_b", "rock_c"][rocks.size() % 3]), Transform3D((tip * turned).scaled_local(Vector3(r * 1.02, h, r * 1.02)), p + Vector3.DOWN * 0.1))
+	_shadow(n, p, r * 1.25, h, 0.85)
 	rocks.append({"p": p, "r": r, "h": h, "kind": "rock", "node": n, "size": r})
 
 func _add_ramp(p: Vector3, f: Vector3, l := 15.0, w := 7.0, h := 3.8) -> void:
 	var s := Vector3(-f.z, 0, f.x)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var a := -f * l
-	var b := Vector3.UP * h
-	var c := f * l
-	for t in [[a - s * w, a + s * w, b + s * w], [a - s * w, b + s * w, b - s * w],
-			[b - s * w, b + s * w, c + s * w], [b - s * w, c + s * w, c - s * w],
-			[a - s * w, b - s * w, c - s * w], [a + s * w, c + s * w, b + s * w]]:
-		for q in t:
-			st.add_vertex(q)
-	var node := Node3D.new()
-	node.position = p
-	add_child(node)
-	K.put(node, st.commit(), K.glow(Color("5a2a86")))
-	var yaw := K.yaw_of(f)
-	var tilt := rad_to_deg(atan2(h, l))
-	# lit edges, so the sides don't read as one flat blob
-	for e2 in [-1.0, 1.0]:
-		for g2 in [-1.0, 1.0]:
-			var rail := K.put(node, K.box(0.35, 0.35, sqrt(l * l + h * h)), K.glow(K.TEAL), s * e2 * w + f * g2 * l * 0.5 + Vector3.UP * h * 0.5)
-			rail.rotation = Vector3(deg_to_rad(-tilt * g2), yaw, 0)
-	K.put(node, K.box(w * 2.0, 0.35, 0.35), K.glow(K.TEAL), Vector3.UP * h, Vector3(0, rad_to_deg(yaw), 0))
-	for sgn in [-1.0, 1.0]:
-		for i in 3:
-			var q2: Vector3 = f * sgn * (l * (0.25 + i * 0.25)) + Vector3.UP * (h * (0.75 - i * 0.25) + 0.12)
-			for e in [-1.0, 1.0]:
-				var mi := K.put(node, K.box(w * 0.75, 0.1, 0.9), K.glow(K.GOLD), q2 + s * e * w * 0.33)
-				mi.rotation = Vector3(deg_to_rad(-tilt * sgn), yaw, 0)
-				mi.rotate_object_local(Vector3.UP, 0.5 * e * sgn)
+	var node := Batch.Prop.new()
+	var turned := Basis(Vector3.UP, K.yaw_of(f))
+	node.add(heap("ramp_l" if l > 20.0 else "ramp_s"), Transform3D(turned, p))
+	node.add(heap("pool"), Transform3D(turned.scaled_local(Vector3(w * 1.7, 1, l * 1.35)), p + Vector3.UP * 0.05), Color(0, 0, 0, 0.7))
+	node.add(heap("pool"), Transform3D(turned.scaled_local(Vector3(w * 2.6, 1, l * 1.7)), p + Vector3.UP * 0.07), Color(0.04, 0.24, 0.26, 0))
 	ramps.append({"p": p, "f": f, "s": s, "l": l, "w": w, "h": h, "kind": "ramp", "node": node, "size": l * 0.9})
 
 func _add_bar(p: Vector3, f: Vector3, w: float) -> void:
-	var n := Node3D.new()
-	n.position = p
-	n.rotation.y = K.yaw_of(f)
-	add_child(n)
-	K.put(n, K.box(w * 2.0, 0.9, 0.7), K.mat(Color("2b1a3a")), Vector3(0, 0.5, 0))
-	var c := int(w)
+	var n := Batch.Prop.new()
+	var turned := Basis(Vector3.UP, K.yaw_of(f))
+	var c := maxi(int(w), 1)
 	for i in c:
-		K.put(n, K.box(0.9, 0.5, 0.75), K.glow(K.ORANGE), Vector3(-w + 1.0 + i * 2.0, 0.65, 0), Vector3(0, 0, 25))
+		n.add(heap("hurdle"), Transform3D(turned.scaled_local(Vector3(w / c, 1, 1)), p + turned.x * ((i + 0.5) * 2.0 * w / c - w)))
+	n.add(heap("pool"), Transform3D(turned.scaled_local(Vector3(w * 1.25, 1, 2.6)), p + Vector3(0, 0.07, 0.8)), Color(0.10, 0.04, 0.0, 0.65))
 	bars.append({"p": p, "f": f, "s": Vector3(-f.z, 0, f.x), "w": w, "h": 1.15, "kind": "bar", "node": n, "dead": false, "back": 0.0, "size": w})
 
 func _add_drum(p: Vector3) -> void:
-	var n := Node3D.new()
-	n.position = p
-	add_child(n)
-	for o in [Vector3(-0.8, 0, 0), Vector3(0.8, 0, 0.2), Vector3(0, 0, 1.2)]:
-		K.put(n, K.cyl(0.7, 0.7, 2.0, 10), K.mat(Color("d1263f"), 0.5), o + Vector3.UP)
-		K.put(n, K.cyl(0.73, 0.73, 0.35, 10), K.glow(K.GOLD), o + Vector3.UP * 1.2)
+	var n := Batch.Prop.new()
+	n.add(heap("drums"), Transform3D(Basis(Vector3.UP, drums.size() * 2.4), p + Vector3(0, 0, -0.4)))
+	_shadow(n, p, 2.4, 2.0, 0.75, Color(0.34, 0.07, 0.03), 5.5)
 	drums.append({"p": p, "r": 1.6, "h": 2.2, "kind": "drum", "node": n, "dead": false, "back": 0.0})
 
 func add_gem(p: Vector3) -> void:
-	var n := Node3D.new()
-	n.position = p
-	add_child(n)
-	K.put(n, K.cyl(0.0, 0.7, 1.1, 5), K.glow(Color("8dfff2")), Vector3(0, 0.55, 0))
-	K.put(n, K.cyl(0.7, 0.0, 1.1, 5), K.glow(K.TEAL), Vector3(0, -0.55, 0))
+	var n := Batch.Prop.new()
+	n.add(heap("crystal"), Transform3D(Basis(), p), Color.WHITE, _luck())
+	_halo(n, p, 2.0, Color(0.25, 0.95, 0.88), 0.55)
 	gems.append({"p": p, "kind": "gem", "node": n, "dead": false, "back": 0.0})
 
 func _fill_ring() -> void:

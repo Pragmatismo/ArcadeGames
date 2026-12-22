@@ -9,17 +9,17 @@ from figure import *
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "turbo_luke", "art", "raiders.glb")
 RED = Paint("ff2a2a", .6, glow=1.0); LEATHER = Paint("3a1d20", .62); STUD = Paint("d9cfe6", 2.0)
 
-def wheel(m, R, W, z, part, lamp, lugs=13, hub=CHROME, x=0.0):
+def wheel(m, R, W, z, part, lamp, lugs=11, hub=CHROME, x=0.0):
     """tyre with chunky tread, a dashed glowing stripe so you can see it turn, and a spoked hub"""
     p = lambda q: q.but(part=part)
     h = W / 2
-    m.add(lathe([(R * .60, -h * .72), (R * .80, -h), (R * .94, -h * .93), (R * .985, -h * .62), (R * .985, h * .62), (R * .94, h * .93), (R * .80, h), (R * .60, h * .72)], 22, "x", cap=False).move(x, R, z), p(RUBBER))
+    m.add(lathe([(R * .60, -h * .72), (R * .80, -h), (R * .94, -h * .93), (R * .985, -h * .62), (R * .985, h * .62), (R * .94, h * .93), (R * .80, h), (R * .60, h * .72)], 18, "x", cap=False).move(x, R, z), p(RUBBER))
     for i in range(lugs):
         for s in (-1, 1):
             b = box(W * .46, .085 * R, .20 * R, 0).rot(y=16 * s).move(W * .235 * s, R * 1.0, 0).rot(x=360 * (i + (.5 if s > 0 else 0)) / lugs)
             m.add(b.move(x, R, z), p(Paint("3a2f58", .2)))
     for s in (-1, 1):
-        for i in range(4): m.add(torus(R * .795, .028 * R ** .5, 7, 5, "x", arc=62).rot(x=90 * i).move(x + s * h * 1.0, R, z), p(lamp))
+        for i in range(4): m.add(torus(R * .795, .030 * R ** .5, 5, 4, "x", arc=62).rot(x=90 * i).move(x + s * h * 1.0, R, z), p(lamp))
         m.add(lathe([(0, .10), (R * .16, .09), (R * .20, .02), (R * .52, -.05), (R * .62, .04), (R * .64, -.02)], 16, "x", cap=False).scale(s, 1, 1).move(x + s * h * .74, R, z), p(hub))
         for i in range(5): m.add(box(.05, R * .42, R * .13, 0).move(0, R * .38, 0).rot(x=72 * i).move(x + s * (h * .74 + .03), R, z), p(IRON))
 
@@ -36,8 +36,8 @@ def vtwin(m, y=1.0, z=-.35, k=1.0, paint=CHROME):
     m.add(cyl(.25 * k, .25 * k, .13 * k, 20, .03, "x").move(.46 * k, y + .55 * k, z), CHROME); m.add(cyl(.25 * k, .25 * k, .13 * k, 20, .03, "x").move(-.46 * k, y + .55 * k, z), CHROME)
 
 def pipe(m, pts, r, glow, z0, z1, flare=1.35, both=True):
-    P = curve(pts, 16); R = np.full(16, r); R[-3:] = [r * 1.02, r * 1.2, r * flare]
-    m.add(tube(P, R, 10, cap=False), Paint("cfc6e0", 1.9, heat=lambda p: np.interp(p[2], [z0, z1], [.02, .95])), both=both)
+    P = curve(pts, 13); R = np.full(13, r); R[-3:] = [r * 1.02, r * 1.2, r * flare]
+    m.add(tube(P, R, 8, cap=False), Paint("cfc6e0", 1.9, heat=lambda p: np.interp(p[2], [z0, z1], [.02, .95])), both=both)
     d = (P[-1] - P[-2]) / np.linalg.norm(P[-1] - P[-2]); q = np.array(Vector((0, 0, 1)).rotation_difference(Vector(d)).to_matrix())
     c = lathe([(r * flare * .86, 0), (0, -r * .5)], 10, cap=False); c.v = c.v @ q.T + P[-1] - d * r * .35; m.add(c, glow, both=both)
 
@@ -252,16 +252,16 @@ def people():
     black = Paint("33202e", .75); brown = Paint("7a3a1e", .65); rust = Paint("b0361c", .75); boots = Paint("241822", .7); glove = Paint("2a1a20", .55); denim = Paint("3b2f63", .3)
     male = dict(female=0, muscle=.9, weight=.62, height=.55, shape=.75, old=.12, race=(.2, .15, .65)); fem = dict(female=1, muscle=.62, weight=.44, height=.55, shape=.95, old=.04, race=(.2, .25, .55), cup=.55)
     skin = lambda k: Paint(SKINS[k], .5)
-    f = sit(Figure(1.95, bighead=1.08, **male), bat=True)
+    f = sit(Figure(2.12, bighead=1.08, **male), bat=True)
     out += rider("mohawk", f, dict(top=black, pants=denim, boots=boots, gloves=glove, flesh=skin("tan"), sleeves=False, lips="a85a48"), lambda f, m: (f.mohawk(m, Paint("ff5a1f", .7)), f.shades(m, Paint("1a1020", 1.0)), f.spikes(m, black)), "bat")
-    f = sit(Figure(1.88, bighead=1.10, **fem), bat=True)
+    f = sit(Figure(2.06, bighead=1.10, **fem), bat=True)
     out += rider("red", f, dict(top=rust, pants=black, boots=boots, gloves=glove, flesh=skin("pale"), collar=Paint("ffb347", .6), lips="d0182f"), lambda f, m: (f.locks(m, Paint("c21f1a", .85), 17, .50, seed=3), f.shades(m, Paint("2a0f1c", 1.0), GOLD)), "pipe")
-    f = sit(Figure(2.02, bighead=1.05, **dict(male, weight=.80, old=.30)), bat=True)
+    f = sit(Figure(2.18, bighead=1.05, **dict(male, weight=.80, old=.30)), bat=True)
     out += rider("beard", f, dict(top=brown, pants=black, boots=boots, gloves=glove, flesh=skin("brown"), sleeves=False, lips="7a4030"), lambda f, m: (f.beard(m, Paint("2a1512", .5), .17), f.cap(m, Paint("d8262f", .6), 1.04, .02), f.goggles(m, Paint("ffb347", 1.0, glow=.3), CHROME, brown), f.spikes(m, brown, 3)), "wrench")
-    f = sit(Figure(1.88, bighead=1.10, **dict(fem, race=(.45, .2, .35))), bat=True)
+    f = sit(Figure(2.06, bighead=1.10, **dict(fem, race=(.45, .2, .35))), bat=True)
     out += rider("blonde", f, dict(top=black, pants=Paint("a02038", .7), boots=boots, gloves=glove, flesh=skin("brown"), sleeves=False, midriff=True, lips="c8203f"), lambda f, m: (f.locks(m, Paint("ffd35a", .85), 17, .46, wave=.045, seed=8), f.goggles(m, Paint("ff7a1f", 1.0, glow=.3), CHROME, black, .055), f.spikes(m, black, 3)), "bat")
     # skimmers: slight, quick, loud hair
-    f = sit(Figure(1.92, bighead=1.12, **dict(fem, muscle=.5, weight=.36, race=(.1, .55, .35))), seat=(0, 2.12, .70), lean=-22, grip=(.78, 2.60, -1.20), peg=(.60, 1.05, .55), bat=True)
+    f = sit(Figure(2.08, bighead=1.12, **dict(fem, muscle=.5, weight=.36, race=(.1, .55, .35))), seat=(0, 2.12, .70), lean=-22, grip=(.78, 2.60, -1.20), peg=(.60, 1.05, .55), bat=True)
     out += rider("skimmer", f, dict(top=Paint("1d2a24", .7), pants=Paint("4ed01e", .8), boots=Paint("1d2a24", .7), gloves=Paint("c8ff3d", .6), flesh=skin("pale"), lips="d02050", belt="c8ff3d"), lambda f, m: (f.locks(m, Paint("8dff2e", .85, glow=.12), 9, .72, .35, .10, .05, .034, 5, .06), f.goggles(m, Paint("ff4fa8", 1.0, glow=.5), Paint("1d2a24", .7), Paint("1d2a24", .5))), "chainbar")
     # Big Bertha herself
     f = sit(Figure(1.62, bighead=1.0, female=1, muscle=.95, weight=.95, height=.62, shape=.5, old=.25, race=(.3, .2, .5), cup=.7), seat=(0, 2.16, .95), grip=(.92, 2.98, -.85), peg=(.95, 1.35, -.9), bat=True)
@@ -273,20 +273,20 @@ def people():
         f.shades(m, Paint("2a0f1c", 1.0), Paint("ff4fa8", .8))
     out += rider("bertha", f, dict(top=Paint("2a1a40", .7), pants=denim, boots=boots, gloves=glove, flesh=skin("pale"), sleeves=False, lips="d0182f", belt="ffc22e"), big, "hammer")
     # the two-handed ones
-    f = sit(Figure(1.92, bighead=1.08, **male))
+    f = sit(Figure(2.08, bighead=1.08, **male))
     out += rider("rocketeer", f, dict(top=Paint("3a2370", .8), pants=black, boots=boots, gloves=glove, flesh=skin("tan"), collar=Paint("ff4fa8", .6)), lambda f, m: (m.add(f.onhead(ball(1, 22, 14, .104, .116, .122).move(0, f.ey[1] + .034, f.ey[2] + .088)), Paint("6a3fd0", 1.0)), m.add(f.onhead(ball(1, 18, 10, .088, .046, .05).move(0, f.ey[1] + .0, f.ey[2] + .008)), Paint("ff4fa8", 1.0, glow=.35)), m.add(f.onhead(tube([(0, .118 * math.cos(t) + .004, -.124 * math.sin(t)) for t in np.linspace(-1.5, 1.0, 14)], .013, 6).move(0, f.ey[1] + .034, f.ey[2] + .088)), Paint("ffc93c", .6, glow=.6))))
     def wasp(f, m):
         c = (0, f.ey[1] + .034, f.ey[2] + .088); h = ball(1, 24, 16, .106, .118, .124); m.add(f.onhead(h.move(*c)), lambda sh: [Paint("ffc400", 1.0)] * len(sh.f))
         for sx in (-1, 1):
             m.add(f.onhead(ball(1, 14, 10, .046, .058, .040).rot(y=-22 * sx, z=-14 * sx).move(.052 * sx, f.ey[1] + .012, f.ey[2] - .012)), Paint("160f20", 1.0))
             m.add(f.onhead(tube(curve([(.03 * sx, c[1] + .10, c[2] - .06), (.055 * sx, c[1] + .19, c[2] - .10), (.09 * sx, c[1] + .22, c[2] - .19)], 8), .006, 5)), Paint("160f20", .8)); m.add(f.onhead(ball(.016, 10, 6).move(.09 * sx, c[1] + .22, c[2] - .19)), Paint("fff04d", .5, glow=1.0))
-    f = sit(Figure(1.92, bighead=1.08, **male))
+    f = sit(Figure(2.08, bighead=1.08, **male))
     out += rider("hornet", f, dict(top=Paint("ffc400", .8), pants=Paint("1d1626", .7), boots=boots, gloves=Paint("1d1626", .6), flesh=skin("tan"), collar=Paint("1d1626", .6), belt="1d1626"), wasp)
     def pit(f, m):
         c = (0, f.ey[1] + .040, f.ey[2] + .090); f.beard(m, Paint("cfc6d6", .5), .20, 11)
         m.add(f.onhead(lathe([(.128, -.016), (.130, -.008), (.106, .004), (.100, .045), (.076, .090), (.0, .112)], 22, "y").scale(.92, 1, 1.08).move(*c)), Paint("ffc93c", .9)); m.add(f.onhead(tube([(0, .114 * math.cos(t), -.122 * math.sin(t)) for t in np.linspace(-1.3, 1.3, 12)], .010, 6).move(*c)), Paint("ffc93c", .9))
         m.add(f.onhead(cyl(.034, .026, .04, 14, .006).move(c[0], c[1] + .040, c[2] - .118)), CHROME); m.add(f.onhead(ball(1, 12, 7, .029, .029, .012).move(c[0], c[1] + .040, c[2] - .138)), Paint("fff6c0", .4, glow=1.0)); f.goggles(m, Paint("ff3b30", 1.0, glow=.4), CHROME, INK)
-    f = sit(Figure(1.90, bighead=1.08, **dict(male, weight=.75, old=.55)))
+    f = sit(Figure(2.06, bighead=1.08, **dict(male, weight=.75, old=.55)))
     out += rider("miner", f, dict(top=Paint("35586e", .55), pants=Paint("2a2140", .5), boots=boots, gloves=Paint("c98a4b", .5), flesh=skin("pale"), belt="ffc93c"), pit)
     return out
 

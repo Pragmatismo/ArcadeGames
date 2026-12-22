@@ -1,6 +1,7 @@
 extends Node3D
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
+const Models = preload("models.gd")
 
 var g
 var pos := Vector3.ZERO
@@ -14,7 +15,7 @@ var life := 6.0
 var age := 0.0
 var trail := 0.0
 var body: Node3D
-var tip: StandardMaterial3D
+var shell: MeshInstance3D
 
 func setup(game, from: Node3D, at, tiny := false) -> void:
 	g = game
@@ -29,13 +30,16 @@ func setup(game, from: Node3D, at, tiny := false) -> void:
 		pos.y += 1.0
 	vel = K.fwd(aim) * T.v.rocket_speed * (0.88 if small else 1.0)
 	body = Node3D.new()
-	body.scale = Vector3.ONE * (0.62 if small else 1.0)
+	body.scale = Vector3.ONE * (0.85 if small else 1.15)
 	add_child(body)
-	tip = K.glow(K.GOLD if small else K.PINK)
-	K.put(body, K.cyl(0.26, 0.26, 1.9, 8), K.mat(Color("f4eefc")), Vector3.ZERO, Vector3(90, 0, 0))
-	K.put(body, K.cyl(0.0, 0.3, 0.8, 8), tip, Vector3(0, 0, -1.3), Vector3(-90, 0, 0))
-	K.put(body, K.box(1.2, 0.08, 0.5), tip, Vector3(0, 0, 0.8))
-	K.put(body, K.cyl(0.0, 0.35, 1.8, 8), K.glow(Color(1, 0.6, 0.2, 0.9), true), Vector3(0, 0, 1.9), Vector3(90, 0, 0))
+	shell = Models.put(body, Models.mesh("props", "missile" if small else "rocket"), g.look.one("paint"), 8)
+	shell.set_instance_shader_parameter("rim", Color(1.0, 0.5, 0.35, 0.8))
+	var f := Models.put(body, Models.mesh("luke", "jet"), g.look.one("jet"), 8)
+	f.position.z = 0.8 if small else 1.1
+	f.scale = Vector3(0.2, 0.2, 1.0) if small else Vector3(0.28, 0.28, 1.0)
+	f.set_instance_shader_parameter("heat", 0.5)
+	f.set_instance_shader_parameter("push", 1.0)
+	f.set_instance_shader_parameter("reach", 2.0)
 
 func power() -> float:
 	return 8.0 if small else 34.0
@@ -111,4 +115,5 @@ func deflect(side: float) -> void:
 	var out: Vector3 = g.player.right() * side + g.player.fwd() * randf_range(-0.6, 1.1)
 	vel = g.player.vel * 0.6 + out.normalized() * T.v.rocket_speed * 0.6
 	vel.y = 0
-	tip.albedo_color = K.TEAL
+	shell.set_instance_shader_parameter("flash_c", Color(0.25, 1.0, 0.92, 1.0))
+	shell.set_instance_shader_parameter("flash", 0.8)

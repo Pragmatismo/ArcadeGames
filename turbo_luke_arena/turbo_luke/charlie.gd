@@ -9,6 +9,7 @@ var tops: Array[Node3D] = []
 var fires: Array[MeshInstance3D] = []
 var aim_yaw := 0.0
 var line: MeshInstance3D
+const CARB_Y := 4.3
 
 func setup(game, _k: String) -> void:
 	g = game
@@ -22,59 +23,39 @@ func setup(game, _k: String) -> void:
 	skin = Node3D.new()
 	body.add_child(skin)
 	skin.name = "Skin" # fixed names, so the replay's copies can find their parts
-	hull = K.mat(Color("c22a12"), 0.0, 0.25, 0.3)
-	hull.emission_enabled = true
-	hull.emission = Color.BLACK
-	lamp = K.glow(K.GOLD)
-	var steel := K.mat(Color("d9ccd6"), 0.0, 0.2, 0.6)
-	var tyre := K.mat(Color("241a24"))
-	var leather := K.mat(Color("3a1c14"), 0.0, 0.3)
-	# a hot rod the size of a bus
-	K.put(skin, K.box(4.4, 1.8, 10.5), hull, Vector3(0, 2.6, 0))
-	K.put(skin, K.box(3.2, 1.3, 5.0), hull, Vector3(0, 2.5, -7.0), Vector3(-5, 0, 0))
-	K.put(skin, K.box(4.0, 2.2, 0.5), steel, Vector3(0, 2.6, -9.6))
-	for i in 6:
-		K.put(skin, K.box(0.3, 2.0, 0.2), tyre, Vector3(-1.5 + i * 0.6, 2.6, -9.9))
-	K.put(skin, K.box(5.0, 0.3, 9.0), lamp, Vector3(0, 3.55, 0.3))
-	for s in [-1.0, 1.0]:
-		K.put(skin, K.cyl(2.5, 2.5, 2.4, 20), tyre, Vector3(3.6 * s, 2.5, 4.2), Vector3(0, 0, 90))
-		K.put(skin, K.cyl(1.2, 1.2, 2.5, 12), steel, Vector3(3.6 * s, 2.5, 4.2), Vector3(0, 0, 90))
-		K.put(skin, K.cyl(1.5, 1.5, 1.4, 18), tyre, Vector3(2.9 * s, 1.5, -6.6), Vector3(0, 0, 90))
-		K.put(skin, K.ball(0.75), lamp, Vector3(1.7 * s, 3.4, -9.4))
-		for i in 4:
-			K.put(skin, K.cyl(0.35, 0.25, 3.2, 10), steel, Vector3(2.9 * s, 2.9, -3.6 + i * 1.4), Vector3(0, 0, -62 * s))
-		# flames that belch sideways out of the pipes
-		var fl := K.put(skin, K.cyl(0.1, 2.4, 9.0, 10), K.glow(Color(1, 0.55, 0.12, 0.85)), Vector3(8.4 * s, 2.8, -1.5), Vector3(0, 0, 90 * s))
-		(fl.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fl.visible = false
-		fires.append(fl)
+	lamp_c = K.GOLD
+	axle = Vector2(1.5, 2.5)
+	var paint: ShaderMaterial = g.look.one("paint")
+	bits = [Models.put(skin, Models.mesh("charlie", "car"), paint, 8), Models.put(skin, Models.mesh("charlie", "driver"), paint, 8)]
 	# the carburettors, stacked down the bonnet
 	for i in 3:
 		var c := Node3D.new()
-		c.position = Vector3(0, 3.6, -6.6 + i * 2.6)
+		c.position = Vector3(0, CARB_Y, -6.7 + i * 2.25)
+		c.scale = Vector3.ONE * 0.92
 		skin.add_child(c)
-		K.put(c, K.box(2.2, 1.0, 1.7), steel, Vector3(0, 0.5, 0))
-		for s in [-1.0, 1.0]:
-			K.put(c, K.cyl(0.75, 0.45, 1.5, 12), K.mat(K.GOLD, 0.35, 0.25, 0.5), Vector3(0.62 * s, 1.7, 0))
+		bits.append(Models.put(c, Models.mesh("charlie", "carb"), paint, 8))
 		tops.append(c)
-	# Charlie himself: big shoulders, bigger quiff
-	K.put(skin, K.cyl(1.5, 0.95, 2.8, 12), leather, Vector3(0, 5.0, 2.6), Vector3(-8, 0, 0))
-	K.put(skin, K.ball(0.95), K.mat(Color("e0a075")), Vector3(0, 7.1, 2.3))
-	K.put(skin, K.ball(1.0), K.mat(Color("1a0d12"), 0.0, 0.2), Vector3(0, 7.6, 2.6))
-	K.put(skin, K.cyl(0.55, 0.75, 1.9, 10), K.mat(Color("1a0d12"), 0.0, 0.2), Vector3(0, 8.1, 1.5), Vector3(-70, 0, 0))
-	K.put(skin, K.box(1.5, 0.35, 0.3), K.glow(Color("170c2b")), Vector3(0, 7.2, 1.35))
+	for b in bits:
+		b.set_instance_shader_parameter("rim", Color(1.0, 0.55, 0.2, 0.85))
+	bits[0].set_instance_shader_parameter("axles", Vector4(-6.6, 4.2, 0, 0))
+	# fire that belches sideways out of the pipes
 	for s in [-1.0, 1.0]:
-		K.put(skin, K.ball(0.8), steel, Vector3(1.6 * s, 6.1, 2.4))
-		K.put(skin, K.cyl(0.42, 0.5, 2.6, 8), leather, Vector3(1.6 * s, 4.9, 1.2), Vector3(55, 0, 12 * s))
+		for i in 4:
+			var fl := Models.put(skin, Models.mesh("luke", "jet"), g.look.one("jet"), 8)
+			fl.position = Vector3(4.0 * s, 3.75, -4.85 + i * 1.35)
+			fl.rotation = Vector3(0, PI * 0.5 * s, 0)
+			fl.scale = Vector3(1.0, 1.0, 1.0)
+			fl.extra_cull_margin = 14.0
+			fl.set_instance_shader_parameter("heat", 0.62)
+			fl.set_instance_shader_parameter("push", 0.7)
+			fl.visible = false
+			fires.append(fl)
 	bat = Node3D.new() # unused, but the shared code expects one
 	skin.add_child(bat)
 	bat.name = "Bat"
-	bat_mat = K.mat(Color.WHITE)
 	# shows where he is about to charge
 	line = K.put(self, K.box(6.0, 0.15, 90.0), K.glow(Color(1, 0.15, 0.1, 0.4), true), Vector3(0, 0.3, -50))
 	line.visible = false
-	for m in body.find_children("*", "MeshInstance3D", true, false):
-		m.layers = 8
 
 func go(m: String, t: float) -> void:
 	super(m, t)
@@ -166,8 +147,11 @@ func _pose(dt: float) -> void:
 	transform = g.world.place(pos, area, yaw + spin)
 	at = position
 	var worn := 1.0 - hp / 100.0
-	hull.emission = Color(1.0, 0.25 + 0.4 * worn, 0.05).lerp(Color.WHITE, hit_flash)
-	hull.emission_energy_multiplier = 0.1 + worn * 0.5 + hit_flash * 1.2
+	rolled = fmod(rolled + vel.length() * dt, 6000.0)
+	for b in bits:
+		b.set_instance_shader_parameter("heat", worn * 0.55 + (0.45 if mode in ["rev", "belch"] else 0.0))
+		b.set_instance_shader_parameter("flash", hit_flash)
+	bits[0].set_instance_shader_parameter("wheels", Vector4(rolled * (2.5 if mode == "rev" else 1.0), axle.x, axle.y, 0))
 	var shake := mode in ["rev", "dying"] or steady < 50.0
 	body.rotation.x = lerpf(body.rotation.x, clampf(atan2(vy, maxf(vel.length(), 14.0)), -0.4, 0.4) + (0.1 if mode == "rev" else 0.0), 1.0 - exp(-7.0 * dt))
 	body.rotation.z = lerpf(body.rotation.z, 0.12 * sin(g.time * 22.0) if shake else 0.0, 1.0 - exp(-10.0 * dt))
@@ -175,7 +159,16 @@ func _pose(dt: float) -> void:
 	if worn > 0.3 and randf() < dt * 14.0 * worn:
 		g.fx.smoke(at + Vector3.UP * 6.0, 1)
 	for fl in fires:
-		fl.visible = mode == "belch"
-		fl.scale = Vector3(1, 0.85 + 0.3 * randf(), 1)
+		fl.visible = mode == "belch" or (mode == "rev" and randf() < 0.5)
+		fl.set_instance_shader_parameter("reach", randf_range(8.0, 10.5) if mode == "belch" else randf_range(1.0, 2.4))
 	for i in parts:
 		tops[i].rotation.z = 0.1 * sin(g.time * 30.0 + i) * worn
+
+func glow(gl) -> void:
+	gl.shade(self, 6.6, 11.5)
+	var x := body.global_transform
+	for s in [-1.0, 1.0]:
+		gl.halo(x * Vector3(2.25 * s, 3.55, -9.1), 4.6, Color(1.0, 0.75, 0.25), 0.85)
+		gl.halo(x * Vector3(1.35 * s, 3.1, 7.0), 3.2, Color(1.0, 0.15, 0.10), 0.7)
+	if mode == "belch":
+		gl.pool(Transform3D(transform.basis, transform.origin), Vector2(17, 12), Color(1.0, 0.40, 0.10) * randf_range(0.7, 0.95), 0.0)

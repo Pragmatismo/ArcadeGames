@@ -27,7 +27,7 @@ class Figure:
     def band(s, *a, **k): return band(s.b, s.S, *a, **k)
 
     # ---- outfit
-    def dress(s, m, top, pants, boots, gloves, flesh, sleeves=True, collar=None, belt="d9a441", detail=1.0, skip=None, midriff=False, shorts=False, lips="b8443c"):
+    def dress(s, m, top, pants, boots, gloves, flesh, sleeves=True, collar=None, belt="d9a441", detail=.62, skip=None, midriff=False, shorts=False, lips="b8443c"):
         """skip: 'R' leaves the right arm out, so it can swing on its own"""
         fm = s.fm; y = fm(s.rest[:, 1]); x = fm(s.rest[:, 0]); isarm = fm(s.arm + s.sh) > .5
         gone = (fm(s.arm + s.hand) > .5) & (x > 0) if skip == "R" else np.zeros(len(y), bool)
@@ -52,7 +52,7 @@ class Figure:
         def f(px, py, pz, k): return Paint(lips, .6) if abs(px) < .027 and abs(py - (ey[1] - .072)) < .011 and pz < ey[2] + .012 else flesh
         m.add(face, s.by_rest(f))
         if collar is not None: m.add(s.band("spine01", 1.555, .085, .080, .030 * s.S, -.005, flat=.7), collar)
-    def swinging_arm(s, sleeve, glove, flesh=None, detail=1.0):
+    def swinging_arm(s, sleeve, glove, flesh=None, detail=.62):
         """the right arm by itself, measured from its shoulder"""
         fm = s.fm; x = fm(s.rest[:, 0]); a = Model("bat")
         a.add(s.wear(s.pick((fm(s.arm + s.sh) > .5) & (fm(s.hand) < .55) & (x > 0)), .030 * s.S if flesh is None else .006, .26 * detail, 4 if flesh is None else 0, .02), sleeve if flesh is None else flesh)
@@ -91,7 +91,7 @@ class Figure:
             p0 = c + np.array([math.sin(a) * .078, .072 * math.cos(a * .7) - .03 * top + low * abs(math.sin(a)), .012 + .045 * math.cos(a) + .02 * top]); L = long * g.uniform(.72, 1.1); w = g.uniform(0, 6.28); pts = []
             for k in range(8):
                 u = k / 7; pts.append(p0 + np.array([math.sin(a) * spread * .09 * u + wave * math.sin(w + u * 7) * u, lift * math.sin(u * 2.4) - .10 * u * u + wave * .8 * math.cos(w + u * 6) * u, L * u]))
-            m.add(s.onhead(tube(curve(pts, 11), np.interp(np.linspace(0, 1, 11), [0, .2, .65, 1], [r * .7, r * 1.15, r * .85, .002]), 7)), paint)
+            m.add(s.onhead(tube(curve(pts, 9), np.interp(np.linspace(0, 1, 9), [0, .2, .65, 1], [r * .7, r * 1.15, r * .85, .002]), 5)), paint)
     def mohawk(s, m, paint, n=7, high=.13):
         c = np.array([0, s.ey[1] + .034, s.ey[2] + .088])
         for i in range(n):

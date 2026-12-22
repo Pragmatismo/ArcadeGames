@@ -223,8 +223,14 @@ def rider():
     m.neck = n0 + u * .05
     return m
 
+def jet():
+    """the flame's shape: 1 long, 1 wide at the nozzle. jet.gdshader does the burning"""
+    s = lathe([(.86, .0), (1.0, .06), (1.02, .16), (.90, .34), (.66, .58), (.36, .82), (.03, 1.0)], 18, cap=False)
+    s.fuv = [[((math.atan2(s.v[i][1], s.v[i][0]) / (2 * math.pi)) % 1, s.v[i][2]) for i in q] for q in s.f]
+    m = Model("jet"); m.add(s, WHITE); return m
+
 if __name__ == "__main__":
     a, r = bike(), rider()
     print("bike", a.tris(), "rider", r.tris(), "scarf from", np.round(r.neck, 2))
     ex = [s for s, _ in a.bits]; er = [s for s, _ in r.bits]
-    write_glb(OUT, [a.build(ao=32, extra=er), r.build(ao=32, extra=ex)])
+    write_glb(OUT, [a.build(ao=32, extra=er), r.build(ao=32, extra=ex), jet().build(ao=0)])
