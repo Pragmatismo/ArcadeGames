@@ -708,5 +708,11 @@ func glow(gl) -> void:
 		gl.halo(body.global_transform * Vector3(1.2 * s, 0.72, 2.5), 1.3 + 1.5 * power + 0.8 * glare, c, 0.45 + 0.5 * power)
 	var floor_p := Vector3(pos.x, g.world.ground(pos, area), pos.z)
 	var near := 1.0 / (1.0 + maxf(pos.y - floor_p.y, 0.0) * 0.14)
-	var x: Transform3D = g.world.place(floor_p, area, yaw)
-	gl.pool(x.translated_local(Vector3(0, 0, 3.6 + power * 2.0)), Vector2(5.0, 6.5 + power * 3.0), c * (0.35 + 0.65 * power) * near, 0.0)
+	var back := 3.6 + power * 2.0
+	var long := 6.5 + power * 3.0
+	var x: Transform3D
+	if area == 0:
+		x = gl.lie(floor_p + Vector3(sin(yaw), 0, cos(yaw)) * back, yaw, 3.0, long * 0.7)
+	else:
+		x = g.world.place(floor_p, area, yaw).translated_local(Vector3(0, 0, back))
+	gl.pool(x, Vector2(5.0, long), c * (0.35 + 0.65 * power) * near, 0.0)

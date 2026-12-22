@@ -14,7 +14,7 @@ void vertex() {
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	// nudged towards the eye, so bumps in the ground don't cut into it
 	float l = max(length(VERTEX), 1.0);
-	VERTEX *= 1.0 - min(0.6, l * 0.02) / l;
+	VERTEX *= 1.0 - min(1.0, 0.2 + l * 0.045) / l;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 }
 

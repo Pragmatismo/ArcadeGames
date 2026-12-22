@@ -43,6 +43,20 @@ func pool(x: Transform3D, size: Vector2, light: Color, dark: float) -> void:
 	pools.set_instance_color(np, Color(light.r, light.g, light.b, dark))
 	np += 1
 
+## How a flat patch of this size would rest on the bumps at p: tipped to the average slope and never sunk in.
+func lie(p: Vector3, yaw: float, across: float, along: float) -> Transform3D:
+	var w = g.world
+	var f := Vector3(-sin(yaw), 0, -cos(yaw)) * along
+	var s := Vector3(-f.z, 0, f.x) / along * across
+	var a: float = w.ground(p + f)
+	var b: float = w.ground(p - f)
+	var c: float = w.ground(p + s)
+	var d: float = w.ground(p - s)
+	var mid: float = maxf(w.ground(p), maxf((a + b) * 0.5, (c + d) * 0.5))
+	var ahead := (f * 2.0 + Vector3.UP * (a - b)).normalized()
+	var up := (s * 2.0 + Vector3.UP * (c - d)).cross(ahead).normalized()
+	return Transform3D(Basis(ahead.cross(up), up, -ahead), Vector3(p.x, mid, p.z))
+
 func halo(p: Vector3, size: float, c: Color, strength := 1.0) -> void:
 	if nh >= MAX:
 		return
