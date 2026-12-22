@@ -1,0 +1,344 @@
+extends Node3D
+## One heavy bike from The Backfires. kind is "bruiser" (bat or bar) or "rocketeer".
+## Raiders ride in packs (see pack.gd) and only fight well together.
+
+const T = preload("tuning.gd")
+const K = preload("kit.gd")
+const RAD := 2.3
+
+var g
+var kind := "bruiser"
+var pack = null
+var slot := 0
+var pos := Vector3.ZERO # flat map position; the world bends it up the vert ramps
+var tun := false # inside the tunnel road
+var vel := Vector3.ZERO
+var vy := 0.0
+var yaw := 0.0
+var grounded := true
+var heat := 0.0
+var damage := 0.0
+var state := "ride" # ride, windup, swing, held, loose, burning
+var st := 0.0
+var cd := 1.0
+var spin := 0.0
+var skid := 0.0
+var dead := false
+var shooter_t := 0.0
+var lost := 0.0 # seconds left of being separated from the pack
+var cause := "" # what finished it off, for the score message
+var hit_side := 1.0
+
+var body: Node3D
+var bat: Node3D
+var hull: StandardMaterial3D
+var lamp: StandardMaterial3D
+var bat_mat: StandardMaterial3D
+
+func setup(game, k: String) -> void:
+	g = game
+	kind = k
+	cd = randf_range(0.2, 1.0)
+	body = Node3D.new()
+	add_child(body)
+	hull = K.mat(Color("8a2f1c") if kind == "bruiser" else Color("5a3f96"), 0.0, 0.45, 0.1)
+	hull.emission_enabled = true
+	hull.emission = Color.BLACK
+	lamp = K.glow(K.ORANGE if kind == "bruiser" else K.GOLD)
+	var tyre := K.mat(Color("2a1c2c"))
+	var steel := K.mat(Color("b8a6b4"), 0.0, 0.35, 0.3)
+	var leather := K.mat([Color("a33a22"), Color("6b2a35"), Color("b0601f")].pick_random(), 0.0, 0.3)
+	var skin := K.mat([Color("d99a72"), Color("8f5a3c"), Color("f0b995")].pick_random())
+	var hair := K.mat([Color("1a0d12"), Color("c2381d"), Color("e8c15a")].pick_random())
+	# long, low, wide and heavy
+	K.put(body, K.box(1.9, 1.2, 3.8), hull, Vector3(0, 1.35, 0.1))
+	K.put(body, K.box(1.3, 0.7, 2.2), hull, Vector3(0, 1.5, -2.2), Vector3(-10, 0, 0))
+	K.put(body, K.box(2.7, 0.8, 1.2), steel, Vector3(0, 1.05, 0.0))
+	K.put(body, K.cyl(1.0, 1.0, 0.8, 16), tyre, Vector3(0, 1.0, -3.0), Vector3(0, 0, 90))
+	K.put(body, K.cyl(1.2, 1.2, 1.7, 16), tyre, Vector3(0, 1.2, 2.5), Vector3(0, 0, 90))
+	K.put(body, K.cyl(0.55, 0.55, 1.75, 10), steel, Vector3(0, 1.2, 2.5), Vector3(0, 0, 90))
+	K.put(body, K.box(2.4, 0.9, 0.25), steel, Vector3(0, 1.5, -3.9), Vector3(-15, 0, 0))
+	K.put(body, K.ball(0.42), lamp, Vector3(-0.45, 2.1, -3.0))
+	K.put(body, K.ball(0.42), lamp, Vector3(0.45, 2.1, -3.0))
+	for s in [-1.0, 1.0]:
+		K.put(body, K.cyl(0.26, 0.2, 3.4, 10), steel, Vector3(1.25 * s, 1.5, 1.8), Vector3(75, 0, 0))
+		K.put(body, K.cyl(0.27, 0.27, 0.3, 10), lamp, Vector3(1.25 * s, 1.95, 3.4), Vector3(75, 0, 0))
+	# hot stripes so the pack reads at a distance
+	K.put(body, K.box(2.0, 0.16, 3.9), lamp, Vector3(0, 1.75, 0.1))
+	K.put(body, K.box(0.5, 0.35, 0.1), K.glow(Color("ff2a2a")), Vector3(0, 2.1, 2.1))
+	# rider
+	var wide := randf_range(0.55, 0.8)
+	K.put(body, K.cyl(wide, 0.42, 1.4, 10), leather, Vector3(0, 2.7, 0.6), Vector3(-8, 0, 0))
+	K.put(body, K.ball(0.42), skin, Vector3(0, 3.7, 0.45))
+	for s2 in [-1.0, 1.0]:
+		K.put(body, K.ball(0.36), steel, Vector3((wide + 0.1) * s2, 3.2, 0.5))
+		K.put(body, K.cyl(0.24, 0.28, 1.5, 8), leather, Vector3(0.75 * s2, 1.9, 0.3), Vector3(-60, 0, 8 * s2))
+	if randf() < 0.5:
+		K.put(body, K.ball(0.46), hair, Vector3(0, 3.85, 0.55))
+		K.put(body, K.cyl(0.22, 0.06, 1.5, 8), hair, Vector3(0, 3.6, 1.35), Vector3(65, 0, 0))
+	else:
+		K.put(body, K.box(0.22, 0.5, 1.0), hair, Vector3(0, 4.15, 0.5))
+	if kind == "rocketeer":
+		for s3 in [-1.0, 1.0]:
+			K.put(body, K.cyl(0.45, 0.45, 3.2, 10), hull, Vector3(1.5 * s3, 2.8, 0.6), Vector3(90, 0, 0))
+			K.put(body, K.cyl(0.48, 0.48, 0.25, 10), K.glow(K.PINK), Vector3(1.5 * s3, 2.8, -1.0), Vector3(90, 0, 0))
+	bat = Node3D.new()
+	bat.position = Vector3(0, 3.1, 0.3)
+	body.add_child(bat)
+	bat_mat = K.mat(Color("b9a0a8"), 0.0, 0.3, 0.6)
+	bat_mat.emission_enabled = true
+	bat_mat.emission = Color.BLACK
+	if kind == "bruiser":
+		K.put(bat, K.cyl(0.17, 0.17, 1.1, 8), leather, Vector3(0, 0, -0.9), Vector3(90, 0, 0))
+		if randf() < 0.5:
+			K.put(bat, K.cyl(0.14, 0.27, 3.0, 10), bat_mat, Vector3(0, 0, -2.8), Vector3(90, 0, 0))
+		else:
+			K.put(bat, K.cyl(0.13, 0.13, 3.4, 8), bat_mat, Vector3(0, 0, -3.0), Vector3(90, 0, 0))
+			K.put(bat, K.box(0.7, 0.45, 0.45), bat_mat, Vector3(0, 0, -4.5))
+
+func fwd() -> Vector3:
+	return K.fwd(yaw)
+
+func shaky() -> bool:
+	return heat >= 60.0 or damage >= 60.0
+
+func loose() -> bool:
+	return state in ["held", "loose", "burning"]
+
+func set_state(s: String, t := 0.0) -> void:
+	state = s
+	st = t
+
+func tick(dt: float) -> void:
+	var p = g.player
+	st -= dt
+	cd -= dt
+	lost -= dt
+	heat = maxf(0.0, heat - 3.0 * dt) if state != "burning" else 100.0
+	var d := K.flat(p.pos - pos)
+	var dist := d.length()
+	match state:
+		"burning":
+			spin += dt * 9.0
+			vel *= exp(-0.5 * dt)
+			if randf() < dt * 30.0:
+				g.fx.smoke(pos + Vector3.UP, 2)
+			if st <= 0.0:
+				g.wreck(self)
+				return
+		"loose":
+			# thrown off balance: sliding, no steering
+			skid = lerpf(skid, 0.9 * hit_side, 1.0 - exp(-6.0 * dt))
+			vel *= exp(-0.12 * dt)
+			if st <= 0.0:
+				set_state("ride")
+		_:
+			skid = lerpf(skid, 0.0, 1.0 - exp(-5.0 * dt))
+			_ride(dt, p, d, dist)
+	_move(dt)
+	_pose(dt)
+
+func _ride(dt: float, p, d: Vector3, dist: float) -> void:
+	var fast: float = T.v.raider_speed
+	var agile: float = T.v.raider_accel
+	var want := Vector3.ZERO
+	var home: Vector3 = pack.slot_pos(slot) if pack else pos
+	var gap := K.flat(home - pos)
+	if state == "held":
+		# fights the scarf: tries to haul Luke back towards its mates
+		want = gap.normalized() * fast
+		agile *= 0.35
+		if randf() < dt * 20.0:
+			g.fx.burst(pos, 3, K.GOLD, 10)
+	elif pack:
+		if gap.length() > 60.0:
+			lost = 1.0
+			want = g.world.route(pos, tun, home, pack.tun, vel) * fast * 1.3
+		else:
+			want = pack.vel + gap * 1.5
+			# close enough to hit him: lunge out of line
+			if dist < T.v.swing_range * 2.2 and kind == "bruiser" and tun == p.tun:
+				want = p.vel + d.normalized() * maxf(0.0, dist - 5.0) * 4.0
+			want = want.limit_length(fast * 1.35)
+	if kind == "rocketeer" and state == "ride":
+		shooter_t -= dt
+		if shooter_t <= 0.0 and dist < 150.0 and dist > 18.0 and tun == p.tun and g.rockets.size() < 4:
+			shooter_t = T.v.rocket_gap * randf_range(0.8, 1.3)
+			g.fire_rocket(self)
+	if kind == "bruiser":
+		_fight(p, d, dist)
+	# steer round obstacles, unless Luke is doing the steering
+	var sp := vel.length()
+	if sp > 6.0 and state != "held":
+		var f := vel / sp
+		var s := Vector3(-f.z, 0, f.x)
+		for o in g.world.near(pos):
+			if not o.has("r") or o.r <= 0.0 or o.get("dead", false):
+				continue
+			var od: Vector3 = o.p - pos
+			var ahead := od.dot(f)
+			if ahead > 0.0 and ahead < sp * 0.8:
+				var off := od.dot(s)
+				var room: float = o.r + 4.0
+				if absf(off) < room:
+					want -= s * (signf(off) if off != 0.0 else 1.0) * (room - absf(off)) * 9.0
+	for r in g.raiders:
+		if r != self:
+			var away := K.flat(pos - r.pos)
+			var l := away.length()
+			if l < 6.5 and l > 0.01:
+				want += away / l * (6.5 - l) * 6.0
+	if shaky():
+		agile *= 0.6
+		want += K.right(yaw) * sin(g.time * 11.0 + slot) * 10.0
+	vel = vel.move_toward(want, agile * dt)
+
+## Raise the bat, then swing. The raised bat is the warning, and Q or E can parry it.
+func _fight(p, d: Vector3, dist: float) -> void:
+	var held := state == "held"
+	var side := signf(d.dot(K.right(yaw)))
+	if state == "windup" and st <= 0.0:
+		set_state("swing", 0.2)
+		g.sfx.play("swish")
+		if dist < T.v.swing_range and absf(pos.y - p.pos.y) < 3.5 and tun == p.tun:
+			g.bat_hit(self)
+	elif state == "swing" and st <= 0.0:
+		set_state("ride")
+		cd = T.v.swing_gap * randf_range(0.7, 1.3)
+	elif state == "ride" and cd <= 0.0 and dist < T.v.swing_range * 1.25 and absf(pos.y - p.pos.y) < 3.5:
+		hit_side = side if side != 0.0 else 1.0
+		set_state("windup", 0.38)
+	elif held and cd <= 0.0 and dist < T.v.swing_range:
+		# one-handed swipes while being dragged: weaker and slower
+		cd = T.v.swing_gap * 1.7
+		hit_side = side if side != 0.0 else 1.0
+		g.sfx.play("swish")
+		g.bat_hit(self, 0.45)
+
+func _move(dt: float) -> void:
+	pos.x += vel.x * dt
+	pos.z += vel.z * dt
+	g.world.update_tun(self)
+	vel += g.world.vert_pull(pos, tun) * dt
+	var gh: float = g.world.ground(pos, tun)
+	if grounded:
+		var climb := (gh - pos.y) / dt
+		if climb < vy - T.v.gravity * dt - 0.5:
+			grounded = false
+		else:
+			vy = minf(climb, T.v.launch_cap)
+			pos.y = gh
+	if not grounded:
+		vy -= T.v.gravity * dt
+		pos.y += vy * dt
+		if pos.y <= gh:
+			if vy < -12.0:
+				g.fx.burst(pos, 6, Color("c98bd8"), 6)
+			pos.y = gh
+			vy = 0.0
+			grounded = true
+	var hit: Dictionary = g.world.collide(pos, RAD, null, tun)
+	if hit:
+		pos += hit.push
+		var into: float = -vel.dot(hit.n)
+		if hit.kind == "bar":
+			g.world.break_obj(hit.obj)
+			g.fx.debris(pos + Vector3.UP, 6, K.ORANGE)
+			_crash(25.0 if loose() else 6.0, "HURDLED!")
+		elif hit.kind == "drum":
+			g.boom_drum(hit.obj, false)
+		elif hit.kind in ["brick", "tower"]:
+			g.smash(hit.obj, vel)
+			_crash(into * T.v.crash_damage * (1.7 if hit.kind == "tower" else 1.0), "THROUGH THE WALL!")
+			vel *= 0.72
+		elif into > 0.0:
+			vel += hit.n * into * 1.2
+			_crash(into * T.v.crash_damage * 1.3, "WALLOPED!")
+
+## Being thrown or dragged into something hurts far more than clipping it.
+func _crash(amount: float, label: String) -> void:
+	if dead:
+		return
+	if not loose() and not shaky():
+		amount *= 0.15
+	if amount < 3.0:
+		return
+	damage += amount
+	g.sfx.play("clang")
+	g.fx.debris(pos + Vector3.UP * 1.5, 5, K.GOLD)
+	if damage >= 100.0:
+		cause = label
+		g.wreck(self)
+	elif amount > 30.0 and state != "held":
+		set_state("loose", 0.8)
+
+func _pose(dt: float) -> void:
+	if vel.length() > 3.0:
+		yaw = lerp_angle(yaw, K.yaw_of(vel), 1.0 - exp(-4.5 * dt)) # slow to turn: heavy
+	transform = g.world.place(pos, tun, yaw + spin + skid)
+	var p = g.player
+	var lean := 0.0
+	if state == "held":
+		lean = 0.32 * signf(K.flat(pos - p.pos).dot(K.right(yaw)))
+	elif state == "loose":
+		lean = 0.45 * hit_side
+	elif shaky():
+		lean = 0.2 * sin(g.time * 20.0)
+	body.rotation.x = lerpf(body.rotation.x, clampf(atan2(vy, maxf(vel.length(), 12.0)), -0.6, 0.6), 1.0 - exp(-8.0 * dt))
+	body.rotation.z = lerpf(body.rotation.z, lean, 1.0 - exp(-7.0 * dt))
+	var aim := wrapf(K.yaw_of(p.pos - pos) - yaw, -PI, PI)
+	var want := Vector3(1.0, 0.5 * hit_side, 0)
+	var quick := 9.0
+	if state == "windup":
+		want = Vector3(0.45, aim + 1.5 * hit_side, 0)
+		quick = 16.0
+	elif state == "swing":
+		want = Vector3(-0.1, aim - 1.1 * hit_side, 0)
+		quick = 26.0
+	elif state == "held":
+		want = Vector3(0.3 + 0.4 * sin(g.time * 7.0), aim + 0.9 * sin(g.time * 7.0), 0)
+	bat.rotation = bat.rotation.lerp(want, 1.0 - exp(-quick * dt))
+	bat_mat.emission = Color(1.0, 0.75, 0.3)
+	bat_mat.emission_energy_multiplier = 2.2 if state == "windup" else 0.0
+	var h := clampf(heat / 100.0, 0.0, 1.0)
+	hull.emission = Color(1.0, 0.2 + 0.5 * h * h, 0.05 + 0.3 * h * h)
+	hull.emission_energy_multiplier = 0.12 + h * h * 2.6
+	lamp.albedo_color = Color.WHITE if state == "windup" else (K.ORANGE if kind == "bruiser" else K.GOLD)
+	if shaky() and randf() < dt * 16.0:
+		g.fx.smoke(pos + Vector3.UP * 2.0, 1)
+
+func add_heat(a: float, why := "BURNED OUT!") -> void:
+	if state == "burning" or dead:
+		return
+	heat += a
+	if heat >= 100.0:
+		cause = why
+		g.player.drop(self)
+		set_state("burning", 0.7)
+		vel += K.flat(pos - g.player.pos).normalized() * 10.0
+		g.fx.burst(pos + Vector3.UP, 24, K.ORANGE, 16)
+		g.sfx.play("ignite")
+
+func grabbed() -> void:
+	if state != "burning":
+		set_state("held")
+		cd = 0.7
+
+func released(side: float) -> void:
+	if state != "held":
+		return
+	hit_side = side
+	set_state("loose", 1.4)
+	vel += (g.player.right() * side + g.player.fwd() * 0.3).normalized() * T.v.fling_power
+	g.sfx.play("sling")
+
+func shove(v: Vector3, hard: bool) -> void:
+	vel += v / T.v.raider_weight
+	hit_side = signf(v.dot(K.right(yaw))) if v.length() > 0.1 else 1.0
+	if loose():
+		return
+	if hard or shaky():
+		set_state("loose", 0.9)
+	elif state == "windup":
+		set_state("ride")
+		cd = T.v.swing_gap

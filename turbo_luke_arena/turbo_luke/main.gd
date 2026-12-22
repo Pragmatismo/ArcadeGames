@@ -1,0 +1,733 @@
+extends Node3D
+## Runs the whole minigame. Self-contained: instance turbo_luke.tscn anywhere,
+## including inside a SubViewport for an in-game cabinet screen.
+
+signal game_over(score: int, zone: int)
+
+const T = preload("tuning.gd")
+const K = preload("kit.gd")
+const World = preload("world.gd")
+const Terrain = preload("terrain.gd")
+const Player = preload("player.gd")
+const Raider = preload("raider.gd")
+const Rocket = preload("rocket.gd")
+const Pack = preload("pack.gd")
+const Flames = preload("flames.gd")
+const Fx = preload("fx.gd")
+const Sfx = preload("sfx.gd")
+const Hud = preload("hud.gd")
+const Menu = preload("menu.gd")
+const BEST_PATH := "user://turbo_luke_best.txt"
+
+var world: Node3D
+var player: Node3D
+var fx: Node3D
+var sfx: Node
+var hud: Control
+var menu: Control
+var cam := Camera3D.new()
+var raiders: Array = []
+var rockets: Array = []
+var packs: Array = []
+var flames: MultiMeshInstance3D
+var cam_up := Basis.IDENTITY
+var cam_duel := 0.0 # eases to 1 while Luke is wrestling a raider
+var cam_side := Vector3.ZERO
+
+var state := "title" # title, play, dead
+var phase := "zone" # zone, open, dash
+var paused := false
+var time := 0.0
+var zone := 1
+var kills := 0
+var need := 8
+var score := 0
+var best := 0
+var combo := 1
+var combo_t := 0.0
+var spawn_t := 0.0
+var slow_t := 0.0
+var flash := 0.0
+var beep_t := 0.0
+var next_ter = null
+var next_job := -1
+var shake_amt := 0.0
+var cam_yaw := 0.0
+var cam_roll := 0.0
+var cam_y := 0.0
+var msg := ""
+var msg_col := Color.WHITE
+var msg_t := 0.0
+var incoming := {-1.0: 0.0, 1.0: 0.0} # how close a rocket is on each side, 0 to 1
+
+# switches in the F2 menu
+var peaceful := false
+var invincible := false
+
+func _ready() -> void:
+	T.setup()
+	_actions()
+	_sky()
+	sfx = Sfx.new()
+	add_child(sfx)
+	fx = Fx.new()
+	add_child(fx)
+	flames = Flames.new()
+	add_child(flames)
+	flames.setup(self)
+	player = Player.new()
+	add_child(player)
+	player.setup(self)
+	add_child(cam)
+	cam.far = 3000
+	cam.current = true
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = Hud.new()
+	hud.g = self
+	layer.add_child(hud)
+	menu = Menu.new()
+	menu.g = self
+	layer.add_child(menu)
+	if FileAccess.file_exists(BEST_PATH):
+		best = int(FileAccess.get_file_as_string(BEST_PATH))
+	new_game()
+	state = "title"
+
+func _actions() -> void:
+	var list := {
+		"tl_left": [[KEY_A, KEY_LEFT], [], [JOY_AXIS_LEFT_X, -1.0]],
+		"tl_right": [[KEY_D, KEY_RIGHT], [], [JOY_AXIS_LEFT_X, 1.0]],
+		"tl_turbo": [[KEY_W, KEY_UP], [], [JOY_AXIS_TRIGGER_RIGHT, 1.0]],
+		"tl_brake": [[KEY_S, KEY_DOWN], [], [JOY_AXIS_TRIGGER_LEFT, 1.0]],
+		"tl_grapple": [[KEY_SPACE], [JOY_BUTTON_A], []],
+		"tl_def_l": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], []],
+		"tl_def_r": [[KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], []],
+		"tl_restart": [[KEY_R], [JOY_BUTTON_BACK], []],
+		"tl_pause": [[KEY_ESCAPE], [JOY_BUTTON_START], []],
+		"tl_menu": [[KEY_F2], [], []],
+		"tl_mute": [[KEY_M], [], []],
+	}
+	for a in list:
+		if InputMap.has_action(a):
+			continue # so you can override these in Project Settings
+		InputMap.add_action(a, 0.25)
+		for k in list[a][0]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+		for b in list[a][1]:
+			var j := InputEventJoypadButton.new()
+			j.button_index = b
+			InputMap.action_add_event(a, j)
+		if list[a][2]:
+			var m := InputEventJoypadMotion.new()
+			m.axis = list[a][2][0]
+			m.axis_value = list[a][2][1]
+			InputMap.action_add_event(a, m)
+
+func _sky() -> void:
+	var sh := Shader.new()
+	sh.code = """
+shader_type sky;
+void sky(){
+	vec3 d=EYEDIR;
+	float h=clamp(d.y,0.0,1.0);
+	vec3 c=mix(vec3(1.0,0.36,0.45),vec3(0.62,0.12,0.55),smoothstep(0.0,0.14,h));
+	c=mix(c,vec3(0.10,0.04,0.26),smoothstep(0.1,0.5,h));
+	vec3 s=normalize(vec3(0.0,0.17,-1.0));
+	float r=distance(d,s);
+	float bands=step(0.0,sin((d.y-0.02)*190.0)+0.2+(d.y-0.12)*16.0);
+	float sun=smoothstep(0.182,0.178,r)*bands;
+	c=mix(c,mix(vec3(1.0,0.22,0.55),vec3(1.0,0.86,0.35),smoothstep(0.02,0.33,d.y)),sun);
+	c+=vec3(0.5,0.12,0.3)*exp(-r*3.2)*0.55;
+	vec2 g=floor(vec2(atan(d.x,d.z),d.y)*130.0);
+	c+=step(0.9965,fract(sin(dot(g,vec2(12.9,78.2)))*43758.5))*smoothstep(0.2,0.5,h);
+	float a=atan(d.x,d.z);
+	float m=0.035+0.022*abs(fract(a*5.0)-0.5)*2.0+0.02*abs(fract(a*11.3+0.3)-0.5);
+	c=mix(c,vec3(0.17,0.05,0.26),step(d.y,m));
+	COLOR=c;
+}"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	var sky := Sky.new()
+	sky.sky_material = sm
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("b08ae0")
+	env.ambient_light_energy = 0.75
+	env.fog_enabled = true
+	env.fog_light_color = Color("7a2468")
+	env.fog_density = 0.0009
+	env.fog_sky_affect = 0.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.95
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38, 160, 0)
+	sun.light_color = Color("ffc6a0")
+	sun.light_energy = 1.1
+	add_child(sun)
+
+# ---------------------------------------------------------------- flow
+
+func new_game() -> void:
+	zone = 1
+	score = 0
+	combo = 1
+	player.heat = 0.0
+	player.caught = 0.0
+	player.cutout = 0.0
+	player.visible = true
+	_load_zone(20.0)
+	state = "play"
+
+## Works out the next zone's ground in the background so there is no pause at the end of a dash.
+func _prepare(z: int) -> void:
+	_finish_job()
+	next_ter = Terrain.new()
+	next_ter.setup(T.v.arena_size, z, T.v.ditch_depth)
+	next_job = WorkerThreadPool.add_task(next_ter.make_arrays)
+
+func _finish_job() -> void:
+	if next_job >= 0:
+		WorkerThreadPool.wait_for_task_completion(next_job)
+	next_job = -1
+
+func _exit_tree() -> void:
+	_finish_job()
+
+func _load_zone(sp: float) -> void:
+	if world:
+		world.queue_free()
+	for r in raiders:
+		r.queue_free()
+	for r in rockets:
+		r.queue_free()
+	raiders.clear()
+	rockets.clear()
+	packs.clear()
+	flames.clear()
+	cam_up = Basis.IDENTITY
+	world = World.new()
+	add_child(world)
+	_finish_job()
+	var fits: bool = next_ter != null and next_ter.zone == zone and next_ter.size == T.v.arena_size and next_ter.depth == T.v.ditch_depth
+	if not fits:
+		next_ter = Terrain.new()
+		next_ter.setup(T.v.arena_size, zone, T.v.ditch_depth)
+	world.build(zone, next_ter)
+	var y := -PI / 2.0
+	phase = "zone"
+	kills = 0
+	need = int(T.v.kill_target) + (zone - 1) * 3
+	player.place(world.start, y, sp)
+	cam_yaw = y
+	cam_y = 0.0
+	flash = 1.0
+	spawn_t = 2.0
+	say("ZONE %d   WRECK %d RAIDERS" % [zone, need], K.GOLD, 2.6)
+
+func open_tunnel() -> void:
+	if phase != "zone":
+		return
+	phase = "open"
+	world.open_gate()
+	fx.explode(world.GATE + Vector3(0, 8, 6), 2.5)
+	sfx.play("gate")
+	say("TUNNEL OPEN!  FOLLOW THE BEAM", K.TEAL, 3.0)
+
+func _die() -> void:
+	state = "dead"
+	player.visible = false
+	player.let_go(false)
+	fx.explode(player.pos + Vector3.UP, 2.0)
+	slow_t = 0.5
+	if score > best:
+		best = score
+		var f := FileAccess.open(BEST_PATH, FileAccess.WRITE)
+		if f:
+			f.store_string(str(best))
+	game_over.emit(score, zone)
+
+func say(s: String, c := Color.WHITE, t := 1.1) -> void:
+	msg = s
+	msg_col = c
+	msg_t = t
+
+func shake(a: float) -> void:
+	shake_amt = minf(1.6, shake_amt + a)
+
+func score_up(n: int, label := "", c := Color.WHITE) -> void:
+	var mult := combo * (2 if player.heat > 82.0 else 1)
+	score += n * mult
+	if label != "":
+		say(label + "  +%d" % (n * mult), c)
+
+# ---------------------------------------------------------------- loop
+
+func _process(dt: float) -> void:
+	if Input.is_action_just_pressed("tl_menu"):
+		menu.toggle()
+	if Input.is_action_just_pressed("tl_pause") and state == "play":
+		paused = not paused
+	if Input.is_action_just_pressed("tl_mute"):
+		sfx.muted = not sfx.muted
+	if Input.is_action_just_pressed("tl_restart"):
+		paused = false
+		new_game()
+	if state == "title" or (state == "dead" and slow_t <= 0.0):
+		if Input.is_action_just_pressed("tl_grapple"):
+			paused = false
+			new_game()
+			return
+	var stopped: bool = paused or (menu.visible and menu.pause_game)
+	sfx.hum(player.speed(), player.turbo_on, state == "play" and player.cutout <= 0.0 and not stopped, player.strain if player.has_raider() else 0.0)
+	if not stopped:
+		var inp := {
+			"steer": Input.get_axis("tl_left", "tl_right"),
+			"turbo": Input.is_action_pressed("tl_turbo"),
+			"brake": Input.is_action_pressed("tl_brake"),
+			"grab": Input.is_action_just_pressed("tl_grapple"),
+			"grab_held": Input.is_action_pressed("tl_grapple"),
+			"def_l": Input.is_action_just_pressed("tl_def_l"),
+			"def_r": Input.is_action_just_pressed("tl_def_r"),
+		}
+		advance(minf(dt, 0.1), inp)
+	_camera(dt, stopped)
+	hud.queue_redraw()
+
+## Moves the game on by dt seconds, in small steps so fast things never skip through walls.
+func advance(dt: float, inp: Dictionary) -> void:
+	slow_t -= dt
+	if slow_t > 0.0:
+		dt *= 0.35
+	var steps := maxi(1, ceili(dt / 0.0125))
+	for i in steps:
+		_step(dt / steps, inp)
+		inp.grab = false
+		inp.def_l = false
+		inp.def_r = false
+
+func _step(dt: float, inp: Dictionary) -> void:
+	time += dt
+	msg_t -= dt
+	_tidy()
+	flash = maxf(0.0, flash - dt * 2.0)
+	world.tick(dt, time)
+	fx.tick(dt)
+	if state == "title":
+		return
+	if state == "play":
+		player.tick(dt, inp)
+		_defend()
+		_gems()
+		_pressure(dt)
+		_phase()
+	combo_t -= dt
+	if combo_t <= 0.0:
+		combo = 1
+	if state == "play":
+		for k in packs:
+			k.tick(dt)
+	for r in raiders.duplicate():
+		if not r.dead:
+			r.tick(dt)
+	flames.tick(dt)
+	if state == "play":
+		_contacts(dt)
+	incoming[-1.0] = 0.0
+	incoming[1.0] = 0.0
+	for r in rockets.duplicate():
+		if not r.tick(dt):
+			rockets.erase(r)
+			r.queue_free()
+		elif not r.deflected and r.target == player:
+			var d: Vector3 = r.pos - player.pos
+			var s := 1.0 if d.dot(player.right()) >= 0.0 else -1.0
+			incoming[s] = maxf(incoming[s], 1.0 - clampf((d.length() - 6.0) / 60.0, 0.0, 0.95))
+	var near: float = maxf(incoming[-1.0], incoming[1.0])
+	beep_t -= dt
+	if near > 0.0 and beep_t <= 0.0:
+		beep_t = lerpf(0.35, 0.07, near)
+		sfx.play("beep")
+	_spawn(dt)
+	_tidy()
+
+## Drops wrecked raiders from every list before anything can touch them again.
+## Runs at both ends of a step, because Godot deletes them when the frame finishes.
+func _tidy() -> void:
+	raiders = raiders.filter(func(r): return is_instance_valid(r) and not r.dead)
+	for s in player.best:
+		if not _still_there(player.best[s]):
+			player.best[s] = null
+	if not _still_there(player.hook):
+		player.hook = null
+		player.taut = false
+
+func _still_there(o) -> bool:
+	return typeof(o) == TYPE_DICTIONARY or raiders.has(o)
+
+func _phase() -> void:
+	if phase == "zone" and kills >= need:
+		open_tunnel()
+	elif phase == "open" and world.region(player.pos, player.tun) > 0:
+		phase = "dash"
+		world.beam_on = false
+		_prepare(zone + 1)
+		say("TUNNEL DASH!  FLAT OUT!", K.PINK, 1.6)
+	elif phase == "dash":
+		var end: Vector3 = world.PATH[world.PATH.size() - 1]
+		if world.region(player.pos, player.tun) == world.PATH.size() - 1 and player.pos.z < end.z:
+			zone += 1
+			score_up(2000)
+			player.caught = 0.0
+			sfx.play("gate")
+			_load_zone(maxf(player.speed(), T.v.cruise_speed))
+
+func _defend() -> void:
+	if player.defend_t <= 0.0:
+		return
+	var reach: float = T.v.defend_radius
+	for r in rockets:
+		var d := K.flat(r.pos - player.pos)
+		if not r.deflected and d.length() < reach and d.normalized().dot(player.right() * player.defend_side) > -0.35:
+			r.deflect(player.defend_side)
+			player.cool(T.v.defend_cool)
+			score_up(200, "DEFLECTED!", K.TEAL)
+			sfx.play("deflect")
+			fx.burst(r.pos, 16, K.TEAL, 20)
+			slow_t = 0.12
+	for r in raiders:
+		var d2 := K.flat(r.pos - player.pos)
+		if r.state == "windup" and d2.length() < reach and d2.normalized().dot(player.right() * player.defend_side) > -0.1:
+			r.shove(d2.normalized() * 26.0, true)
+			player.cool(T.v.defend_cool * 0.5)
+			score_up(100, "PARRIED!", K.TEAL)
+			sfx.play("deflect")
+			fx.burst(player.pos + d2 * 0.6 + Vector3.UP * 2.0, 14, K.TEAL, 18)
+
+func bat_hit(r, power := 1.0) -> void:
+	if state != "play":
+		return
+	var d := K.flat(player.pos - r.pos).normalized()
+	player.hurt(T.v.swing_damage * power)
+	player.vel += d * 7.0 * power
+	player.vel *= 1.0 - 0.05 * power
+	shake(0.5 * power)
+	sfx.play("bonk")
+	fx.burst(player.pos - d + Vector3.UP * 1.8, 12, K.GOLD, 16)
+
+## Knocks down a breakable wall section or tower.
+func smash(o: Dictionary, v: Vector3) -> void:
+	if o.dead:
+		return
+	world.break_obj(o)
+	sfx.play("crumble")
+	var tall: float = o.h
+	for i in int(tall / 1.6):
+		fx.rubble(o.p + Vector3.UP * (1.0 + i * 1.6), v * 0.5, 3, o.r)
+	fx.smoke(o.p + Vector3.UP * 2.0, 5)
+	if o.kind == "tower":
+		shake(0.4)
+
+func _gems() -> void:
+	for o in world.gems:
+		if not o.dead and o.p.distance_to(player.pos + Vector3.UP) < 3.2:
+			world.break_obj(o)
+			player.cool(4.0)
+			score_up(50)
+			sfx.play("gem")
+			fx.burst(o.p, 8, K.TEAL, 10)
+
+## The pack is what kills Luke: bats up close, and a swarm if he is caught slow.
+func _pressure(dt: float) -> void:
+	var near := 0
+	var closest := 999.0
+	for r in raiders:
+		if r.tun == player.tun and r.state != "burning":
+			var l: float = r.pos.distance_to(player.pos)
+			closest = minf(closest, l)
+			if l < 12.0:
+				near += 1
+	if player.speed() < T.v.caught_speed and near > 0 and not player.vert_air:
+		player.hurt(T.v.caught_rate * near * dt)
+	elif closest > 25.0 or player.has_raider() and near <= 1:
+		player.caught = maxf(0.0, player.caught - T.v.heal_rate * dt)
+	if player.caught >= 100.0:
+		if invincible:
+			player.caught = 99.0
+		else:
+			_die()
+
+func _contacts(dt: float) -> void:
+	var f: Vector3 = player.fwd()
+	var rt: Vector3 = player.right()
+	for r in raiders:
+		if r.dead or r.tun != player.tun:
+			continue
+		var d := K.flat(r.pos - player.pos)
+		var l := d.length()
+		if l > 45.0 or absf(r.pos.y - player.pos.y) > 4.0:
+			continue
+		var n := d / l if l > 0.01 else rt
+		if player.hot() and r.state != "burning":
+			var power: float = 0.5 + 0.6 * player.heat / 100.0
+			var held: bool = player.has_raider() and player.hook == r
+			var cooked := 0.0
+			# grabbed and dragged in close: open the throttle and roast it
+			if held and l < T.v.burn_range:
+				cooked = T.v.burn_rate * T.v.burn_held * power * (1.6 if player.turbo_on else 0.5)
+			elif l < 5.0:
+				cooked = T.v.burn_rate * power * (1.4 if player.turbo_on else 0.7)
+			# the flamethrower straight out of the back
+			if player.turbo_on and not held:
+				var back := -d.dot(f)
+				if back > 0.0 and back < T.v.jet_length and absf(d.dot(rt)) < 2.6 + back * 0.28:
+					cooked = maxf(cooked, T.v.flame_burn * 1.3 * power)
+			if cooked > 0.0:
+				r.add_heat(cooked * dt)
+				if l < T.v.burn_range:
+					player.cool(T.v.burn_cool * dt)
+				if randf() < dt * 45.0:
+					fx.burst(r.pos + Vector3.UP * 1.5, 3, K.ORANGE, 12)
+		if l < 3.9:
+			# they are the heavy ones, so Luke does most of the bouncing
+			var push := 3.9 - l
+			player.pos -= n * push * 0.6
+			r.pos += n * push * 0.4
+			var closing: float = (player.vel - r.vel).dot(n)
+			if closing > 0.0:
+				player.vel -= n * closing * 0.75
+				r.shove(n * closing * (1.5 if player.sliding else 1.0), player.vel.dot(n) > 32.0)
+				if closing > 9.0:
+					sfx.play("clang")
+					shake(0.25)
+					player.hurt(closing * 0.15)
+					fx.burst(player.pos + n * 1.5 + Vector3.UP, 10, K.GOLD, 15)
+	# a raider thrown into its mates takes them down with it
+	for a in raiders:
+		if a.dead or not a.loose():
+			continue
+		for b in raiders:
+			if b == a or b.dead or b.tun != a.tun or a.pos.distance_squared_to(b.pos) > 22.0:
+				continue
+			var bump: float = (a.vel - b.vel).length()
+			if bump > 16.0:
+				var away := K.flat(b.pos - a.pos).normalized()
+				b.damage += bump * T.v.crash_damage * 0.6
+				b.shove(away * bump * 1.2, true)
+				a._crash(bump * T.v.crash_damage * 0.8, "PILE UP!")
+				if b.damage >= 100.0 and not b.dead:
+					wreck(b, "PILE UP!")
+				if a.dead:
+					break
+
+func wreck(r, label := "") -> void:
+	if r.dead:
+		return
+	r.dead = true
+	player.drop(r)
+	kills += 1
+	combo = mini(combo + 1, 9) if combo_t > 0.0 else 1
+	combo_t = 4.5
+	if label == "":
+		label = r.cause if r.cause != "" else "WRECKED!"
+	score_up(500, label + ("  x%d" % combo if combo > 1 else ""), K.GOLD)
+	fx.explode(r.pos + Vector3.UP * 1.5, 1.7)
+	shake(0.3)
+	slow_t = 0.09
+	_blast(r.pos, r)
+	r.queue_free()
+
+func _blast(p: Vector3, skip) -> void:
+	for o in raiders:
+		if o == skip or o.dead:
+			continue
+		var d := K.flat(o.pos - p)
+		if d.length() < 10.0:
+			o.shove(d.normalized() * 34.0, true)
+			o.add_heat(30.0, "CHAIN REACTION!")
+
+func boom_drum(o: Dictionary, by_luke: bool) -> void:
+	if o.dead:
+		return
+	world.break_obj(o)
+	fx.explode(o.p + Vector3.UP, 1.4)
+	for r in raiders:
+		if not r.dead and r.pos.distance_to(o.p) < 10.0:
+			r.add_heat(200.0, "BOOM!")
+	if by_luke:
+		player.heat = minf(99.0, player.heat + 15.0)
+
+func fire_rocket(from) -> void:
+	var r := Rocket.new()
+	add_child(r)
+	r.setup(self, from, player)
+	rockets.append(r)
+	sfx.play("launch")
+
+func rocket_hit_luke(r) -> void:
+	fx.explode(r.pos, 1.3)
+	player.vel *= 0.3
+	player.let_go(false)
+	player.vy = 7.0
+	player.grounded = false
+	player.hurt(34.0)
+	shake(1.0)
+	say("ROCKET HIT!", K.PINK)
+
+func nearest_raider(p: Vector3, far: float):
+	var out = null
+	for r in raiders:
+		var d: float = r.pos.distance_to(p)
+		if not r.dead and d < far:
+			far = d
+			out = r
+	return out
+
+## Raiders arrive and ride as packs. Losses are replaced by riders who catch up from far away.
+func _spawn(dt: float) -> void:
+	if state != "play" or peaceful:
+		return
+	spawn_t -= dt
+	var want := int(T.v.raider_count) + zone - 1 if T.v.raider_count >= 1.0 else 0
+	for r in raiders:
+		if r.pos.distance_to(player.pos) > (240.0 if phase == "dash" else 600.0):
+			r.dead = true
+			r.queue_free()
+	if spawn_t > 0.0 or raiders.size() >= want:
+		return
+	var groups := maxi(1, ceili(want / 10.0))
+	while packs.size() < groups:
+		var at := _far_spot()
+		if phase == "dash":
+			at = player.pos - player.fwd() * 60.0
+		if not at.is_finite():
+			return
+		var k := Pack.new()
+		k.setup(self, at, player.tun)
+		packs.append(k)
+		for i in ceili(float(want) / groups):
+			_add_raider(k, k.slot_pos(i))
+		spawn_t = 2.0
+		return
+	spawn_t = 2.2
+	var pk = packs[0]
+	for k in packs:
+		if _count(k) < _count(pk):
+			pk = k
+	# join from behind the pack if Luke can't see it happen
+	var spot: Vector3 = pk.pos - K.fwd(pk.yaw) * 55.0
+	var sight: Vector3 = K.flat(spot - player.pos)
+	if world.rho(spot) > -15.0 or sight.length() < 90.0 or (sight.length() < 260.0 and sight.normalized().dot(player.fwd()) > 0.35):
+		spot = _far_spot()
+	if phase == "dash":
+		spot = pk.pos - K.fwd(pk.yaw) * 25.0
+		if world.depth(spot, true) < 4.0 or not pk.tun:
+			return
+	if spot.is_finite():
+		_add_raider(pk, spot)
+
+func _count(k) -> int:
+	return raiders.filter(func(r): return r.pack == k and not r.dead).size()
+
+## Somewhere open, a good way off and out of sight.
+func _far_spot() -> Vector3:
+	for i in 30:
+		var a := randf() * TAU
+		var p: Vector3 = K.flat(player.pos) + Vector3(cos(a), 0, sin(a)) * randf_range(190.0, 320.0)
+		if world.rho(p) < -30.0 and (p - player.pos).normalized().dot(player.fwd()) < 0.35:
+			return p
+	return Vector3.INF
+
+func _add_raider(k, at: Vector3) -> void:
+	var used := []
+	var shooters := 0
+	for r in raiders:
+		if r.dead or r.pack != k:
+			continue
+		used.append(r.slot)
+		if r.kind == "rocketeer":
+			shooters += 1
+	var i := 0
+	while used.has(i):
+		i += 1
+	# rocketeers ride at the back
+	var n := Raider.new()
+	add_child(n)
+	n.setup(self, "rocketeer" if i >= 3 and shooters < 1 + zone / 3 else "bruiser")
+	n.pack = k
+	n.slot = i
+	n.tun = k.tun
+	n.pos = K.flat(at)
+	n.pos.y = world.ground(n.pos, n.tun)
+	n.vel = k.vel
+	n.yaw = k.yaw
+	n.shooter_t = randf_range(2.0, 5.0)
+	n.transform = world.place(n.pos, n.tun, n.yaw)
+	raiders.append(n)
+
+func _camera(dt: float, stopped: bool) -> void:
+	var p: Vector3 = player.pos
+	if state == "title":
+		var a := time * 0.22 + 2.4
+		cam.position = p + Vector3(cos(a) * 7.5, 2.6, sin(a) * 7.5)
+		cam.look_at(p + Vector3.UP * 1.5)
+		cam.fov = 60
+		cam.h_offset = -3.4 # leaves room for the controls list
+		return
+	cam.h_offset = 0.0
+	if stopped:
+		dt = 0.0
+	var sp: float = player.speed()
+	var want: float = player.yaw
+	if sp > 12.0:
+		want = lerp_angle(want, K.yaw_of(player.vel), 0.35)
+	cam_yaw = lerp_angle(cam_yaw, want, 1.0 - exp(-T.v.cam_follow * dt))
+	cam_y = lerpf(cam_y, p.y, 1.0 - exp(-9.0 * dt))
+	# on the vert ramp, "up" tips over with the surface
+	var lean: Basis = world.frame(p, player.tun)
+	if player.vert_air:
+		# above the lip, ease back towards level so the arena swings into view on the way down
+		var out := K.flat(p).normalized()
+		var high := clampf((world.rho(p) - world.lip()) / 12.0, 0.0, 1.0)
+		lean = Basis(out.cross(Vector3.UP), lerpf(PI * 0.5, 0.75, high))
+	cam_up = cam_up.slerp(lean, 1.0 - exp(-10.0 * dt)).orthonormalized()
+	var f := K.fwd(cam_yaw)
+	var fast := clampf(sp / maxf(T.v.top_speed, 1.0), 0.0, 1.2)
+	var mid: Vector3 = world.lift(K.flat(p), player.tun)
+	# pull back and frame both riders while one is on the scarf
+	var duel := 0.0
+	var side := Vector3.ZERO
+	if player.has_raider() and not player.hook.dead:
+		var gap: Vector3 = K.flat(player.hook.pos - p)
+		duel = 1.0 - clampf((gap.length() - 10.0) / 14.0, 0.0, 1.0)
+		side = gap * 0.5
+	cam_duel = lerpf(cam_duel, duel, 1.0 - exp(-4.0 * dt))
+	cam_side = cam_side.lerp(side * duel, 1.0 - exp(-4.0 * dt))
+	mid += cam_up * cam_side
+	var back: Vector3 = -f * T.v.cam_dist * (1.0 + 0.55 * cam_duel)
+	if player.tun:
+		var at := K.flat(p) + back
+		var room: float = world.depth(at, true)
+		if room < 1.5:
+			back += world.wall_normal(at, true) * (1.5 - room)
+	cam.position = mid + cam_up * (back + Vector3.UP * (cam_y + T.v.cam_height + 3.0 * cam_duel))
+	var under: float = world.ground(cam.position, player.tun) if world.rho(cam.position) < 0.0 else 0.0
+	cam.position.y = maxf(cam.position.y, under + 2.2)
+	cam.look_at(mid + cam_up * (f * 9.0 + Vector3.UP * (cam_y + 1.9)), cam_up * Vector3.UP)
+	cam_roll = lerpf(cam_roll, player.bank / 0.85, 1.0 - exp(-6.0 * dt))
+	cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(-T.v.cam_tilt) * cam_roll)
+	shake_amt = maxf(0.0, shake_amt - dt * 3.0)
+	var s: float = shake_amt * T.v.cam_shake * 0.35 + (0.03 * T.v.cam_shake if player.turbo_on and dt > 0.0 else 0.0)
+	cam.position += Vector3(randf_range(-s, s), randf_range(-s, s) * 0.6, randf_range(-s, s))
+	cam.fov = lerpf(cam.fov, clampf(T.v.cam_fov + T.v.cam_fov_speed * fast * fast, 30, 140), 1.0 - exp(-6.0 * dt))
+	flames.draw()
+	player.scarf.draw(cam.position, player.heat / 100.0)

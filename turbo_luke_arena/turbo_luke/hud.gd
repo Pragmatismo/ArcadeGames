@@ -1,0 +1,175 @@
+extends Control
+const T = preload("tuning.gd")
+const K = preload("kit.gd")
+const INK := Color("170c2b")
+const CREAM := Color("fff3d6")
+var g
+var bold := FontVariation.new()
+var plain := FontVariation.new()
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	bold.base_font = ThemeDB.fallback_font
+	bold.variation_embolden = 1.1
+	bold.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
+	plain.base_font = ThemeDB.fallback_font
+	plain.variation_embolden = 0.4
+
+func text(s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = null) -> void:
+	f = f if f else bold
+	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	p.x -= w * 0.5 * align
+	draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(6, size_px / 5), INK)
+	draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, c)
+
+func bar(p: Vector2, w: float, h: float, f: float, c: Color, mark := -1.0) -> void:
+	var sl := h * 0.4
+	var shape := func(x0: float, x1: float, pad: float) -> PackedVector2Array:
+		return PackedVector2Array([p + Vector2(x0 + sl - pad, -pad), p + Vector2(x1 + sl + pad, -pad), p + Vector2(x1 + pad, h + pad), p + Vector2(x0 - pad, h + pad)])
+	draw_colored_polygon(shape.call(0.0, w, 5.0), INK)
+	draw_colored_polygon(shape.call(0.0, w, 0.0), Color("3a2352"))
+	if f > 0.005:
+		draw_colored_polygon(shape.call(0.0, w * f, 0.0), c)
+	if mark >= 0.0:
+		draw_line(p + Vector2(w * mark + sl, -8), p + Vector2(w * mark, h + 8), CREAM, 4)
+
+func _world_mark(p: Vector3, label: String, c: Color) -> void:
+	if g.cam.is_position_behind(p):
+		return
+	var s: Vector2 = g.cam.unproject_position(p)
+	# the 3D view and this layer can use different units when the window is stretched
+	s *= size / g.get_viewport().get_visible_rect().size
+	var r := 30.0 + 4.0 * sin(g.time * 12.0)
+	for i in 4:
+		draw_arc(s, r, i * PI / 2 + g.time * 2.0, i * PI / 2 + 1.0 + g.time * 2.0, 10, INK, 11)
+		draw_arc(s, r, i * PI / 2 + g.time * 2.0, i * PI / 2 + 1.0 + g.time * 2.0, 10, c, 6)
+	text(label, s + Vector2(0, -44), 26, c, 1)
+
+func _draw() -> void:
+	var w := size.x
+	var h := size.y
+	var p = g.player
+	if g.state == "title":
+		_title(w, h)
+		return
+	# grapple prompts
+	if g.state == "play" and p.hook == null:
+		for s in [-1.0, 1.0]:
+			var o = p.best[s]
+			if o is Dictionary or is_instance_valid(o):
+				var at: Vector3 = o.p + Vector3.UP * 3.0 if o is Dictionary else o.global_position + Vector3.UP * 2.0
+				_world_mark(at, "A + SPACE" if s < 0 else "D + SPACE", K.TEAL if o is Dictionary else K.ORANGE)
+	# rocket warnings
+	for s in [-1.0, 1.0]:
+		var n: float = g.incoming[s]
+		if n > 0.0 and g.state == "play":
+			var on := fmod(g.time, lerpf(0.4, 0.12, n)) < lerpf(0.4, 0.12, n) * 0.6
+			var x := 0.0 if s < 0 else w
+			var c := Color(K.PINK, 0.85 if on else 0.25)
+			for i in 4:
+				var y0 := h * 0.24 + i * h * 0.11
+				draw_colored_polygon(PackedVector2Array([Vector2(x, y0), Vector2(x - s * 90, y0 + h * 0.055), Vector2(x, y0 + h * 0.11)]), c)
+			var can: bool = n > 1.0 - clampf((T.v.defend_radius - 6.0) / 60.0, 0.0, 0.95) - 0.12
+			text("Q" if s < 0 else "E", Vector2(x - s * 165, h * 0.5), 130 if can else 90, K.TEAL if can else CREAM, 1)
+			text("ROCKET", Vector2(x - s * 165, h * 0.5 + 44), 32, K.PINK, 1)
+	# top line
+	text("ZONE %d" % g.zone, Vector2(50, 76), 52, K.GOLD)
+	var goal := "WRECKS  %d / %d" % [mini(g.kills, g.need), g.need]
+	if g.phase == "open":
+		goal = "GET TO THE TUNNEL!  %d m" % int(K.flat(g.world.GATE - p.pos).length())
+	elif g.phase == "dash":
+		goal = "ESCAPE!"
+	text(goal, Vector2(50, 122), 34, CREAM)
+	text("%07d" % g.score, Vector2(w - 50, 76), 52, CREAM, 2)
+	text("BEST %07d" % maxi(g.best, g.score), Vector2(w - 50, 118), 26, K.TEAL, 2)
+	if g.combo > 1:
+		text("COMBO x%d" % g.combo, Vector2(w - 50, 170), 44, K.PINK, 2)
+	# message
+	if g.msg_t > 0.0:
+		text(g.msg, Vector2(w * 0.5, h * 0.235), 62, Color(g.msg_col, minf(1.0, g.msg_t * 4.0)), 1)
+	# tug of war
+	if p.has_raider():
+		var o = p.hook
+		var at2: Vector3 = o.global_position + o.global_basis.y * 5.6
+		if not g.cam.is_position_behind(at2):
+			var s2: Vector2 = g.cam.unproject_position(at2) * (size / g.get_viewport().get_visible_rect().size)
+			bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
+			var tip := "BURN: HOLD W" if p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0 else ("HEAT UP: HOLD W" if not p.hot() else "HAUL!")
+			text(tip, s2 + Vector2(0, -14), 26, K.GOLD, 1)
+	# heat and speed
+	var hx := w * 0.5 - 330.0
+	var hot: float = p.heat / 100.0
+	var hc := K.TEAL.lerp(K.GOLD, clampf(hot * 2.0, 0, 1)).lerp(K.PINK, clampf(hot * 2.0 - 1.0, 0, 1))
+	if hot > 0.82 and fmod(g.time, 0.16) < 0.08:
+		hc = Color.WHITE
+	text("HEAT", Vector2(hx, h - 92), 30, CREAM)
+	if p.cutout > 0.0:
+		text("ENGINE OUT", Vector2(w * 0.5, h - 92), 34, K.PINK, 1)
+		bar(Vector2(hx, h - 80), 660, 34, 1.0 - p.cutout / maxf(T.v.cutout_time, 0.01), Color("8f86ad"))
+	else:
+		if hot > 0.82:
+			text("REDLINE x2", Vector2(w * 0.5, h - 92), 34, K.PINK, 1)
+		bar(Vector2(hx, h - 80), 660, 34, hot, hc, T.v.burn_from / 100.0)
+	text("%d" % int(p.speed() * 4.0), Vector2(hx + 660, h - 90), 58, CREAM, 2)
+	text("MPH", Vector2(hx + 675, h - 90), 24, K.TEAL)
+	# caught
+	if p.caught > 1.0:
+		var c2 := K.PINK if fmod(g.time, 0.3) < 0.2 or p.caught < 55.0 else Color.WHITE
+		text("DANGER", Vector2(w * 0.5 - 200, 58), 28, c2)
+		bar(Vector2(w * 0.5 - 200, 68), 400, 24, p.caught / 100.0, c2)
+	_radar(Vector2(w - 170, h - 170), 125.0)
+	if not g.menu.visible:
+		text("F2  TUNING", Vector2(50, h - 44), 24, CREAM, 0, plain)
+	if g.flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 1, 0.97, g.flash))
+	if g.state == "dead":
+		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55))
+		text("WIPED OUT!", Vector2(w * 0.5, h * 0.42), 150, K.PINK, 1)
+		text("SCORE  %d      ZONE  %d" % [g.score, g.zone], Vector2(w * 0.5, h * 0.52), 52, CREAM, 1)
+		text("SPACE TO RIDE AGAIN", Vector2(w * 0.5, h * 0.62), 40, K.TEAL, 1)
+	elif g.paused:
+		text("PAUSED", Vector2(w * 0.5, h * 0.45), 120, CREAM, 1)
+
+func _radar(c: Vector2, r: float) -> void:
+	draw_circle(c, r + 5, Color(INK, 0.9))
+	draw_circle(c, r, Color(0.2, 0.1, 0.32, 0.85))
+	draw_arc(c, r, 0, TAU, 48, K.VIOLET, 3)
+	var p = g.player
+	var put := func(q: Vector3, clamp_it: bool) -> Vector2:
+		var d: Vector3 = q - p.pos
+		var v := Vector2(d.dot(p.right()), -d.dot(p.fwd())) * (r / 230.0)
+		if v.length() > r - 8 and clamp_it:
+			v = v.normalized() * (r - 8)
+		return c + v if v.length() <= r - 6 or clamp_it else Vector2.INF
+	for o in g.world.ditch_dots:
+		var dq: Vector2 = put.call(o, false)
+		if dq.is_finite():
+			draw_circle(dq, 5, Color("23708f"))
+	for o in g.world.posts:
+		var q: Vector2 = put.call(o.p, false)
+		if q.is_finite():
+			draw_circle(q, 3, K.TEAL)
+	for o in g.raiders:
+		draw_circle(put.call(o.pos, true), 7, (Color.WHITE if o.state == "held" else K.ORANGE) if o.kind == "bruiser" else K.GOLD)
+	for o in g.rockets:
+		draw_circle(put.call(o.pos, true), 5, K.TEAL if o.deflected else K.PINK)
+	if g.phase == "open":
+		draw_circle(put.call(g.world.GATE, true), 9 + 3 * sin(g.time * 8.0), Color.WHITE)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(8, 9), c + Vector2(-8, 9)]), CREAM)
+
+func _title(w: float, h: float) -> void:
+	draw_rect(Rect2(0, 0, w, h), Color(INK, 0.35))
+	text("TURBO LUKE", Vector2(w * 0.5, h * 0.24), 190, K.TEAL, 1)
+	text("REDLINE PROTOTYPE", Vector2(w * 0.5, h * 0.31), 48, K.PINK, 1)
+	var rows := [["A  D", "Steer"], ["W", "Turbo. Hot jets leave a trail of fire"], ["S", "With A or D: powerslide"],
+		["A or D + SPACE", "Scarf grabs posts and raiders. Hold, then let go"],
+		["SPACE", "Jump"], ["Q  E", "Whip away rockets and bats"],
+		["F2", "Tuning sliders"], ["R / ESC / M", "Restart / pause / mute"]]
+	var y := h * 0.44
+	for r in rows:
+		text(r[0], Vector2(w * 0.2, y), 32, K.GOLD, 2)
+		text(r[1], Vector2(w * 0.2 + 36, y), 30, CREAM, 0, plain)
+		y += 48
+	if fmod(g.time, 1.0) < 0.65:
+		text("PRESS SPACE TO RIDE", Vector2(w * 0.5, h * 0.93), 54, CREAM, 1)

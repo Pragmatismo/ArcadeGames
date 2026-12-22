@@ -1,0 +1,161 @@
+extends RefCounted
+## Every number that affects how the game feels lives here.
+## The F2 menu builds its sliders from this list, so adding a line adds a slider.
+## [key, label, min, max, step, default, tooltip]
+
+const SAVE_PATH := "user://turbo_luke_tuning_v3.txt"
+
+const GROUPS := [
+	["SPEED", [
+		["cruise_speed", "Cruise speed", 15, 90, 1, 44, "Speed Luke reaches by himself, without turbo"],
+		["top_speed", "Turbo top speed", 30, 150, 1, 78, "Speed with turbo held"],
+		["accel", "Acceleration", 5, 100, 1, 26, "How quickly he gets to cruise speed"],
+		["turbo_accel", "Turbo acceleration", 5, 160, 1, 38, "How hard turbo kicks"],
+		["coast_drag", "Natural slow down", 0, 40, 0.1, 0.5, "0 keeps speed forever once you have it"],
+		["over_drag", "Slow down above turbo speed", 0, 40, 1, 7, "Fades slingshot boosts back to turbo top speed"],
+		["brake_power", "Brake power", 5, 120, 1, 16, "S with no steering"],
+	]],
+	["STEERING", [
+		["turn_slow", "Turning at low speed", 30, 240, 1, 95, "Degrees per second"],
+		["turn_fast", "Turning at top speed", 10, 200, 1, 44, "Degrees per second. Lower makes the scarf matter more"],
+		["steer_response", "Steering response", 1, 30, 0.5, 6, "Low is heavy and smooth, high is twitchy"],
+		["grip", "Grip", 0.5, 15, 0.1, 4.2, "Low slides, high is on rails"],
+		["slide_grip", "Powerslide grip", 0.1, 8, 0.1, 2.2, "Grip while holding S and steering"],
+		["slide_turn", "Powerslide turning", 1, 4, 0.05, 1.6, "Multiplies turning during a powerslide"],
+		["slide_keep", "Speed kept in slides", 0, 1, 0.01, 0.93, "1 loses nothing when sliding"],
+	]],
+	["HEAT", [
+		["heat_gain", "Turbo heat per second", 2, 80, 1, 21, "The gauge holds 100"],
+		["heat_cool", "Cooling per second", 0, 40, 0.5, 6, "When turbo is off"],
+		["cutout_time", "Engine cut-out time", 0.3, 5, 0.1, 1.6, "Seconds without engine after overheating"],
+		["cutout_drag", "Cut-out slow down", 2, 60, 1, 12, "How quickly speed drops with no engine"],
+		["burn_from", "Heat needed to burn", 0, 90, 1, 25, "Exhausts burn raiders above this heat"],
+		["burn_rate", "Burn power", 10, 400, 5, 45, "How fast raiders catch fire"],
+		["burn_cool", "Heat lost by burning", 0, 100, 1, 20, "Heat moved out of Luke's engine per second"],
+	]],
+	["SCARF: GRAPPLE", [
+		["reach_cold", "Reach when cold", 10, 90, 1, 34, "Metres"],
+		["reach_hot", "Reach at redline", 10, 130, 1, 56, "Metres"],
+		["swing_reel", "Swing pull-in", 0, 50, 1, 6, "How fast the scarf shortens during a swing"],
+		["swing_min", "Tightest swing", 4, 40, 1, 11, "Smallest swing radius in metres"],
+		["swing_hold", "Longest hold", 0.5, 8, 0.1, 3, "Seconds before the scarf lets go"],
+		["sling_boost", "Slingshot boost", 0, 60, 1, 14, "Speed added on release"],
+		["sling_cool", "Slingshot cooling", 0, 80, 1, 18, "Heat lost on release"],
+	]],
+	["SCARF: TUG OF WAR", [
+		["raider_weight", "Raider weight", 0.5, 8, 0.1, 2.4, "Higher is harder to drag about"],
+		["tug_power", "Scarf strength", 10, 250, 5, 90, "The most it can pull"],
+		["tug_luke", "Pull felt by Luke", 0, 2, 0.05, 0.4, "How much the raider drags Luke about"],
+		["tug_reel", "Reel-in speed", 0, 40, 0.5, 13, "How fast the two bikes are drawn together. Turbo adds half again"],
+		["tug_hold", "Longest hold", 1, 20, 0.5, 7, "Seconds before the scarf lets go"],
+		["burn_range", "Burn distance", 3, 15, 0.5, 7, "How close a grabbed raider must be for the jets to burn it"],
+		["burn_held", "Burn boost when grabbed", 0.2, 5, 0.1, 1.1, "Multiplies burn power on a grabbed raider"],
+		["crash_damage", "Crash damage", 0, 10, 0.1, 2.2, "Damage per unit of impact speed. Raiders can take 100"],
+		["fling_power", "Fling power", 5, 100, 1, 16, "How hard a raider is thrown on release"],
+	]],
+	["SCARF: JUMP AND DEFEND", [
+		["jump_power", "Jump power", 4, 40, 0.5, 13, ""],
+		["jump_drift", "Sideways jump drift", 0, 40, 1, 11, "Side push when jumping while steering"],
+		["gravity", "Gravity", 10, 90, 1, 34, "Also affects ramp jumps"],
+		["defend_radius", "Defend reach", 3, 30, 0.5, 11, "Metres"],
+		["defend_time", "Defend swipe time", 0.1, 1.2, 0.05, 0.35, "How long the swipe stays active"],
+		["defend_cooldown", "Defend recovery", 0, 2, 0.05, 0.3, "Wait before the next swipe"],
+		["defend_cool", "Deflect cooling", 0, 60, 1, 12, "Heat lost by hitting a rocket"],
+		["deflect_luck", "Deflect luck", 0, 1, 0.05, 0.65, "Chance a hit rocket goes after a raider"],
+	]],
+	["FLAME TRAIL", [
+		["flame_time", "Trail lasts", 0.2, 6, 0.1, 2.2, "Seconds"],
+		["flame_width", "Trail width", 1, 10, 0.2, 4, "Metres"],
+		["flame_burn", "Trail burn power", 10, 400, 5, 110, "Heat per second for raiders in it"],
+		["jet_length", "Jet flame reach", 0, 40, 1, 15, "The flamethrower straight behind Luke"],
+	]],
+	["ARENA AND JUMPS", [
+		["vert_size", "Vert ramp size", 8, 40, 1, 20, "Radius of the curve. Press Rebuild arena"],
+		["vert_gravity", "Vert gravity", 15, 120, 1, 48, "Lower means higher, longer air"],
+		["vert_steer", "Vert air drift", 0, 80, 1, 24, "Steering along the ramp in the air"],
+		["arena_size", "Arena size", 350, 900, 10, 520, "Radius in metres. Press Rebuild arena to see it"],
+		["ditch_depth", "Ditch depth", 0, 12, 0.5, 5, "Press Rebuild arena to see it"],
+		["launch_cap", "Biggest launch", 5, 60, 1, 24, "Limits how high slopes and ramps throw you"],
+		["bank_pull", "Bank turning help", 0, 4, 0.1, 1.2, "How strongly slopes steer Luke round"],
+	]],
+	["RAIDERS", [
+		["raider_count", "Raiders at once", 0, 24, 1, 9, "Each new zone adds one more"],
+		["kill_target", "Wrecks to open tunnel", 1, 40, 1, 8, "Each new zone adds three more"],
+		["raider_speed", "Raider speed", 15, 130, 1, 60, ""],
+		["raider_accel", "Raider agility", 10, 150, 1, 44, ""],
+		["pack_turn", "Pack turning circle", 5, 150, 1, 32, "Degrees per second. Lower is easier to out-fly"],
+		["pack_gap", "Formation spacing", 5, 25, 0.5, 8.5, "Metres"],
+		["swing_range", "Bat reach", 3, 20, 0.5, 8, "Metres"],
+		["swing_gap", "Time between swings", 0.2, 5, 0.1, 1.1, "Seconds"],
+		["swing_damage", "Bat damage", 0, 60, 1, 15, "Luke can take 100"],
+		["heal_rate", "Recovery", 0, 40, 1, 9, "Damage healed per second once clear of the pack"],
+		["rocket_gap", "Time between rockets", 0.5, 15, 0.1, 4.5, "Seconds"],
+		["rocket_speed", "Rocket speed", 30, 200, 1, 96, ""],
+		["rocket_turn", "Rocket homing", 0, 240, 1, 75, "Degrees per second"],
+		["caught_speed", "Danger speed", 0, 60, 1, 20, "Below this, nearby raiders swarm Luke"],
+		["caught_rate", "Swarm damage", 0, 100, 1, 22, "Per raider, per second. Luke can take 100"],
+	]],
+	["CAMERA", [
+		["cam_dist", "Distance", 4, 30, 0.5, 10.5, ""],
+		["cam_height", "Height", 1, 20, 0.25, 4.75, ""],
+		["cam_follow", "Turn follow", 1, 25, 0.5, 6, "Low swings wide, high is locked behind"],
+		["cam_fov", "Field of view", 40, 110, 1, 72, ""],
+		["cam_fov_speed", "Extra view at speed", 0, 50, 1, 24, "Widens the view at top speed"],
+		["cam_tilt", "Lean into turns", 0, 25, 0.5, 7, "Degrees"],
+		["cam_shake", "Shake", 0, 3, 0.05, 1, ""],
+		["volume", "Sound volume", 0, 1, 0.05, 0.6, ""],
+	]],
+]
+
+static var v := {}
+static var defs := {}
+
+static func setup() -> void:
+	for g in GROUPS:
+		for d in g[1]:
+			defs[d[0]] = d
+			v[d[0]] = float(d[5])
+	if FileAccess.file_exists(SAVE_PATH):
+		from_text(FileAccess.get_file_as_string(SAVE_PATH), true)
+
+static func reset() -> void:
+	for k in defs:
+		v[k] = float(defs[k][5])
+	save()
+
+static func save() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(to_text())
+
+static func is_changed(k: String) -> bool:
+	return absf(v[k] - float(defs[k][5])) > 0.0001
+
+static func to_text() -> String:
+	var out := "TURBO LUKE SETTINGS v1\n"
+	for g in GROUPS:
+		out += "\n[%s]\n" % g[0]
+		for d in g[1]:
+			var k: String = d[0]
+			out += "%s = %s" % [k, String.num(v[k], 3)]
+			if is_changed(k):
+				out += "   # was %s" % String.num(float(d[5]), 3)
+			out += "\n"
+	return out
+
+## Reads the same text that to_text() writes. Returns how many settings it found.
+## only_changed skips values nobody touched, so improved defaults still come through.
+static func from_text(txt: String, only_changed := false) -> int:
+	var n := 0
+	for line in txt.split("\n"):
+		if only_changed and not line.contains("# was"):
+			continue
+		var bits := line.split("#")[0].split("=")
+		if bits.size() != 2:
+			continue
+		var k := bits[0].strip_edges()
+		var num := bits[1].strip_edges()
+		if defs.has(k) and num.is_valid_float():
+			v[k] = clampf(num.to_float(), defs[k][2], defs[k][3])
+			n += 1
+	return n
