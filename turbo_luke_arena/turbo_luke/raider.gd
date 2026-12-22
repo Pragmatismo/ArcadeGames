@@ -18,7 +18,14 @@ var yaw := 0.0
 var grounded := true
 var heat := 0.0
 var damage := 0.0
-var state := "ride" # ride, windup, swing, held, loose, burning
+var balance := 100.0 # runs out when hauled about, and then the bike goes over
+var by_luke := 0.0 # seconds left of this being Luke's doing, for scoring and the cameras
+var chain := 0 # how many bikes down the line from Luke's victim
+var bowled := 0 # how many mates this one has taken down
+var tum := Basis.IDENTITY
+var tum_axis := Vector3.BACK
+var tum_age := 0.0
+var state := "ride" # ride, windup, swing, held, loose, tumble, burning
 var st := 0.0
 var cd := 1.0
 var spin := 0.0
@@ -103,7 +110,7 @@ func shaky() -> bool:
 	return heat >= 60.0 or damage >= 60.0
 
 func loose() -> bool:
-	return state in ["held", "loose", "burning"]
+	return state in ["held", "loose", "tumble", "burning"]
 
 func set_state(s: String, t := 0.0) -> void:
 	state = s
@@ -114,6 +121,9 @@ func tick(dt: float) -> void:
 	st -= dt
 	cd -= dt
 	lost -= dt
+	by_luke -= dt
+	if state != "held":
+		balance = minf(100.0, balance + 18.0 * dt)
 	heat = maxf(0.0, heat - 3.0 * dt) if state != "burning" else 100.0
 	var d := K.flat(p.pos - pos)
 	var dist := d.length()
@@ -125,6 +135,10 @@ func tick(dt: float) -> void:
 				g.fx.smoke(pos + Vector3.UP, 2)
 			if st <= 0.0:
 				g.wreck(self)
+				return
+		"tumble":
+			_tumble(dt, p)
+			if dead:
 				return
 		"loose":
 			# thrown off balance: sliding, no steering
@@ -193,6 +207,51 @@ func _ride(dt: float, p, d: Vector3, dist: float) -> void:
 		want += K.right(yaw) * sin(g.time * 11.0 + slot) * 10.0
 	vel = vel.move_toward(want, agile * dt)
 
+## Going over: cartwheeling, bouncing and curling away, taking out anyone in the road.
+func _tumble(dt: float, p) -> void:
+	tum_age += dt
+	tum = (tum * Basis(tum_axis, clampf(vel.length() / 5.0, 5.0, 14.0) * dt)).orthonormalized()
+	var tied: bool = p.has_raider() and p.hook == self
+	if tied:
+		by_luke = 4.0
+		chain = 0
+		st = maxf(st, 0.9) # stays in one piece on the end of the scarf: a wrecking ball
+	else:
+		vel = vel.rotated(Vector3.UP, -hit_side * 0.55 * dt) * exp(-0.2 * dt)
+	if randf() < dt * 26.0:
+		g.fx.smoke(pos + Vector3.UP * 1.5, 1)
+	if randf() < dt * 18.0:
+		g.fx.debris(pos + Vector3.UP * 1.5, 1, K.ORANGE)
+	if st <= 0.0:
+		cause = cause if cause != "" else "WIPED OUT!"
+		g.wreck(self)
+
+func unbalance(amount: float, side: float) -> void:
+	if state in ["burning", "tumble"] or dead:
+		return
+	balance -= amount
+	if balance <= 0.0:
+		topple(side, 0)
+
+## The moment it loses it.
+func topple(side: float, link: int) -> void:
+	if state in ["burning", "tumble"] or dead:
+		return
+	balance = 0.0
+	chain = link
+	bowled = 0
+	hit_side = side if side != 0.0 else 1.0
+	set_state("tumble", T.v.tumble_time * randf_range(0.8, 1.15) * (1.0 if link == 0 else 0.75))
+	tum = Basis.IDENTITY
+	tum_age = 0.0
+	# mostly a barrel roll, with enough end-over-end to make a spiral
+	tum_axis = Vector3(randf_range(-0.55, -0.15), randf_range(-0.35, 0.35), -hit_side).normalized()
+	vy = T.v.tumble_bounce * 0.9
+	grounded = false
+	g.sfx.play("skid")
+	g.fx.debris(pos + Vector3.UP, 8, K.GOLD)
+	g.toppled(self)
+
 ## Raise the bat, then swing. The raised bat is the warning, and Q or E can parry it.
 func _fight(p, d: Vector3, dist: float) -> void:
 	var held := state == "held"
@@ -237,6 +296,13 @@ func _move(dt: float) -> void:
 			pos.y = gh
 			vy = 0.0
 			grounded = true
+			if state == "tumble":
+				# hits the deck and leaps again
+				vy = T.v.tumble_bounce * randf_range(0.5, 1.0) * clampf(vel.length() / 45.0, 0.3, 1.2)
+				grounded = vy < 2.0
+				g.fx.debris(pos + Vector3.UP * 0.5, 4, K.GOLD)
+				g.fx.burst(pos + Vector3.UP * 0.4, 8, K.ORANGE, 14)
+				g.sfx.play("clang")
 	var hit: Dictionary = g.world.collide(pos, RAD, null, tun)
 	if hit:
 		pos += hit.push
@@ -269,13 +335,21 @@ func _crash(amount: float, label: String) -> void:
 	if damage >= 100.0:
 		cause = label
 		g.wreck(self)
-	elif amount > 30.0 and state != "held":
-		set_state("loose", 0.8)
+	elif amount > 30.0:
+		unbalance(amount * 1.2, hit_side)
+		if state != "held" and state != "tumble":
+			set_state("loose", 0.8)
 
 func _pose(dt: float) -> void:
 	if vel.length() > 3.0:
 		yaw = lerp_angle(yaw, K.yaw_of(vel), 1.0 - exp(-4.5 * dt)) # slow to turn: heavy
 	transform = g.world.place(pos, tun, yaw + spin + skid)
+	if state == "tumble":
+		var mid := Vector3(0, 1.7, 0)
+		body.transform = Transform3D(tum, mid - tum * mid)
+		bat.rotation = Vector3(0.5, tum_age * 13.0, 0)
+		bat_mat.emission_energy_multiplier = 0.0
+		return
 	var p = g.player
 	var lean := 0.0
 	if state == "held":
@@ -320,17 +394,29 @@ func add_heat(a: float, why := "BURNED OUT!") -> void:
 		g.sfx.play("ignite")
 
 func grabbed() -> void:
-	if state != "burning":
+	by_luke = 4.0
+	if not state in ["burning", "tumble"]:
 		set_state("held")
 		cd = 0.7
 
+## Let go of. If it was already wobbling, that's the end of it.
 func released(side: float) -> void:
-	if state != "held":
+	if not state in ["held", "tumble"]:
 		return
+	var out: Vector3 = (g.player.right() * side + g.player.fwd() * 0.3).normalized()
 	hit_side = side
-	set_state("loose", 1.4)
-	vel += (g.player.right() * side + g.player.fwd() * 0.3).normalized() * T.v.fling_power
+	by_luke = 4.0
 	g.sfx.play("sling")
+	if state == "tumble":
+		st = T.v.tumble_time
+		vel += out * T.v.fling_power * 1.6
+	else:
+		vel += out * T.v.fling_power
+		if balance < 75.0:
+			topple(side, 0)
+		else:
+			set_state("loose", 1.4)
+			g.moment(self, 1, "WOBBLE!")
 
 func shove(v: Vector3, hard: bool) -> void:
 	vel += v / T.v.raider_weight
@@ -338,7 +424,9 @@ func shove(v: Vector3, hard: bool) -> void:
 	if loose():
 		return
 	if hard or shaky():
-		set_state("loose", 0.9)
+		unbalance(30.0, hit_side)
+		if state != "tumble":
+			set_state("loose", 0.9)
 	elif state == "windup":
 		set_state("ride")
 		cd = T.v.swing_gap

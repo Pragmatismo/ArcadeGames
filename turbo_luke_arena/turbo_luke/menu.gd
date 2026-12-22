@@ -3,10 +3,14 @@ extends PanelContainer
 
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
+const C = preload("controls.gd")
+const V = preload("views.gd")
 var g
 var pause_game := true
 var rows := {}
 var status: Label
+var style_b: Button
+var view_b: Button
 var quiet := false
 
 func _ready() -> void:
@@ -36,6 +40,12 @@ func _ready() -> void:
 	top.add_child(_button("Reset all", _reset))
 	status = _label("Settings save by themselves.", 17, Color("c9bfe6"))
 	v.add_child(status)
+	var pick := HFlowContainer.new()
+	v.add_child(pick)
+	style_b = _button("", func(): g.next_controls())
+	view_b = _button("", func(): g.next_view())
+	pick.add_child(style_b)
+	pick.add_child(view_b)
 	var tog := HFlowContainer.new()
 	v.add_child(tog)
 	tog.add_child(_check("Pause while open", true, func(on): pause_game = on))
@@ -68,6 +78,7 @@ func _ready() -> void:
 		list.add_child(head)
 		for d in grp[1]:
 			_row(list, d)
+	paint_style()
 
 func _label(s: String, px: int, c := Color.WHITE) -> Label:
 	var l := Label.new()
@@ -165,7 +176,12 @@ func _paint(k: String) -> void:
 	r.undo.modulate.a = 1.0 if c else 0.0
 	r.undo.disabled = not c
 
+func paint_style() -> void:
+	style_b.text = "F3  Controls: " + C.NAMES[T.opts.controls]
+	view_b.text = "F4  View: " + V.NAMES[T.opts.view]
+
 func refresh() -> void:
+	paint_style()
 	quiet = true
 	for k in rows:
 		rows[k].s.set_value_no_signal(T.v[k])
@@ -182,6 +198,7 @@ func _copy() -> void:
 
 func _paste() -> void:
 	var n := T.from_text(DisplayServer.clipboard_get())
+	g.apply_style()
 	refresh()
 	T.save()
 	status.text = "Loaded %d settings." % n if n > 0 else "No settings found in the clipboard."

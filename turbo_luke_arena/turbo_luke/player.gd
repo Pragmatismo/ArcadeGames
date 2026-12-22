@@ -40,6 +40,10 @@ var swing := 0.0 # radians swung so far
 var taut := false
 var waiting := 0.0 # side we are waiting to grab on, while grapple is held
 var best := {-1.0: null, 1.0: null} # what each side would grab right now
+var in_reach: Array = [] # everything the scarf could grab, any direction
+var throw_t := 0.0 # seconds left of a throw that hasn't caught anything yet
+var throw_dir := Vector3.ZERO
+var hand := 0.0 # which side the last throw came from
 var soon := {-1.0: false, 1.0: false} # something is nearly in reach
 var defend_t := 0.0
 var defend_side := 0.0
@@ -91,6 +95,9 @@ func setup(game) -> void:
 	light.omni_range = 14
 	light.light_color = K.ORANGE
 	add_child(light)
+	# layer 2 lets the rear mirror look straight through him
+	for m in body.find_children("*", "MeshInstance3D", true, false):
+		m.layers = 2
 	scarf = Scarf.new()
 	add_child(scarf)
 
@@ -109,6 +116,8 @@ func place(p: Vector3, y: float, speed: float) -> void:
 	vert_air = false
 	hook = null
 	waiting = 0
+	throw_t = 0.0
+	in_reach.clear()
 	taut = false
 	strain = 0.0
 	tilt = Vector3.ZERO
@@ -131,7 +140,7 @@ func flaming() -> bool:
 	return turbo_on and hot()
 
 func reach() -> float:
-	return lerpf(T.v.reach_cold, T.v.reach_hot, heat / 100.0)
+	return lerpf(T.v.reach_cold, T.v.reach_hot, heat / 100.0) * (1.6 if vert_air else 1.0)
 
 ## Safe on anything, including a raider that has just been deleted.
 func has_raider() -> bool:
@@ -144,6 +153,7 @@ func on_post() -> bool:
 func tick(dt: float, inp: Dictionary) -> void:
 	_scan()
 	_scarf_input(inp)
+	_fly(dt)
 	steer = lerpf(steer, inp.steer, 1.0 - exp(-T.v.steer_response * dt))
 	_heat(dt, inp)
 	if not vert_air:
@@ -314,7 +324,8 @@ func _vert(dt: float) -> void:
 		return
 	if not was:
 		air_t = 0.0
-		let_go(false)
+		if on_post():
+			let_go(false) # but a raider on the scarf comes up with him
 		g.sfx.play("jump")
 	air_t += dt
 	var tang := Vector3(-out.z, 0, out.x)
@@ -369,42 +380,62 @@ func hurt(d: float) -> void:
 
 # ---------------------------------------------------------------- scarf
 
-## Work out what each side of the scarf could grab this instant.
+## Work out what the scarf could grab this instant.
 func _scan() -> void:
 	var r := reach()
+	in_reach.clear()
 	for s in [-1.0, 1.0]:
 		best[s] = null
 		soon[s] = false
-	if vert_air:
-		return
 	var f := fwd()
 	var rt := right()
-	for s in [-1.0, 1.0]:
-		var top_score := INF
-		for list in [g.world.posts, g.raiders]:
-			for o in list:
-				var is_post: bool = typeof(o) == TYPE_DICTIONARY
-				if not is_post and (o.state == "burning" or o.dead or o.tun != tun):
+	var me: Vector3 = g.world.lift(pos, tun)
+	var top := {-1.0: INF, 1.0: INF}
+	for list in [g.world.posts, g.raiders]:
+		for o in list:
+			var is_post: bool = typeof(o) == TYPE_DICTIONARY
+			if not is_post and (o.state == "burning" or o.dead or o.tun != tun):
+				continue
+			var d: Vector3 = K.flat((o.p if is_post else o.pos) - pos)
+			var l := d.length()
+			if l > r * (3.0 if vert_air else 1.7) or l < 1.0:
+				continue
+			if vert_air:
+				# up in the air, go by real distance rather than distance along the ramp
+				l = me.distance_to(o.p if is_post else g.world.lift(o.pos, o.tun))
+			var across := d.dot(rt)
+			var s := 1.0 if across >= 0.0 else -1.0
+			var ang := rad_to_deg(atan2(absf(across), d.dot(f)))
+			if l <= r:
+				in_reach.append(o)
+				if ang > 130.0 and not vert_air:
 					continue
-				var d: Vector3 = K.flat((o.p if is_post else o.pos) - pos)
-				var l := d.length()
-				if l > r * 1.7 or l < 1.0:
-					continue
-				var side = d.dot(rt) * s
-				var ang := rad_to_deg(atan2(absf(side), d.dot(f)))
-				if side < 0.0 or ang > 130.0 or ang < 5.0:
-					continue
-				if l <= r:
-					# a raider close by beats a post further off
-					var score := l + absf(ang - 70.0) * 0.12 + (0.0 if is_post else 3.0)
-					if score < top_score:
-						top_score = score
-						best[s] = o
-				elif is_post and ang < 80.0:
-					soon[s] = true
+				# a raider close by beats a post further off
+				var score := l + absf(ang - 70.0) * 0.12 + (0.0 if is_post else 3.0)
+				if score < top[s]:
+					top[s] = score
+					best[s] = o
+			elif is_post and ang < 80.0 and ang > 5.0:
+				soon[s] = true
+
+## What a plain throw would grab: the side being steered to, or whichever is nearest.
+func pick(side: float):
+	if side != 0.0:
+		return best[side]
+	var out = null
+	var near := INF
+	for s in best:
+		var o = best[s]
+		if o != null:
+			var l := K.flat((o.p if typeof(o) == TYPE_DICTIONARY else o.pos) - pos).length()
+			if l < near:
+				near = l
+				out = o
+	return out
 
 func _scarf_input(inp: Dictionary) -> void:
-	if inp.grab and hook == null and not vert_air:
+	# the original style: one button that grabs or jumps
+	if inp.grab and hook == null:
 		var s := signf(inp.steer) if absf(inp.steer) > 0.25 else 0.0
 		if s != 0.0 and best[s] != null:
 			_grab(best[s], s)
@@ -412,6 +443,11 @@ func _scarf_input(inp: Dictionary) -> void:
 			waiting = s # pressed a touch early: hold on and catch it
 		else:
 			_jump(s)
+	# every other style: the scarf always flies, whether or not there's anything to catch
+	if inp.get("throw", false) and hook == null:
+		_throw(inp.side, inp.aim, inp.target)
+	if inp.get("jump", false):
+		_jump(signf(inp.steer) if absf(inp.steer) > 0.25 else 0.0)
 	if not inp.grab_held:
 		waiting = 0.0
 		if hook != null:
@@ -422,11 +458,53 @@ func _scarf_input(inp: Dictionary) -> void:
 		elif not soon[waiting]:
 			waiting = 0.0
 	if defend_cd <= 0.0 and defend_t <= 0.0:
-		if inp.def_l or inp.def_r:
-			defend_side = -1.0 if inp.def_l else 1.0
+		var spin: bool = inp.get("spin", false)
+		if inp.def_l or inp.def_r or spin:
+			# a spin covers both sides, but takes longer to recover from
+			defend_side = 0.0 if spin else (-1.0 if inp.def_l else 1.0)
 			defend_t = T.v.defend_time
-			defend_cd = T.v.defend_time + T.v.defend_cooldown
+			defend_cd = T.v.defend_time + T.v.defend_cooldown * (2.5 if spin else 1.0)
 			g.sfx.play("whip")
+
+func _throw(side: float, aim: Vector3, target) -> void:
+	hand = side
+	var o = target if target != null and g.still_there(target) else (null if aim != Vector3.ZERO else pick(side))
+	if o != null:
+		_grab(o, _side_of(o))
+		return
+	throw_dir = aim if aim != Vector3.ZERO else (fwd() * (0.55 if side != 0.0 else 1.0) + right() * side).normalized()
+	throw_t = T.v.throw_time
+	if side != 0.0 and soon[side]:
+		waiting = side
+	g.sfx.play("whip")
+
+func _side_of(o) -> float:
+	return 1.0 if K.flat((o.p if typeof(o) == TYPE_DICTIONARY else o.pos) - pos).dot(right()) >= 0.0 else -1.0
+
+## How far out the scarf's tip is during a throw.
+func throw_len() -> float:
+	return sin(clampf(1.0 - throw_t / maxf(T.v.throw_time, 0.01), 0.0, 1.0) * PI) * reach()
+
+## A thrown scarf catches the first thing it brushes past, and snags crystals on the way.
+func _fly(dt: float) -> void:
+	if throw_t <= 0.0:
+		return
+	throw_t -= dt
+	if hook != null:
+		throw_t = 0.0
+		return
+	var ln := throw_len()
+	var wide: float = T.v.throw_width
+	for o in in_reach:
+		if not g.still_there(o):
+			continue
+		var d: Vector3 = K.flat((o.p if typeof(o) == TYPE_DICTIONARY else o.pos) - pos)
+		var along := clampf(d.dot(throw_dir), 0.0, ln)
+		if d.distance_to(throw_dir * along) < wide + (0.0 if typeof(o) == TYPE_DICTIONARY else 1.5):
+			throw_t = 0.0
+			_grab(o, _side_of(o))
+			return
+	g.snag(pos, throw_dir, ln, wide)
 
 func _jump(s: float) -> void:
 	if not grounded:
@@ -443,6 +521,7 @@ func _grab(o, s: float) -> void:
 	hook_side = s
 	hook_t = 0.0
 	waiting = 0.0
+	throw_t = 0.0
 	swing = 0.0
 	taut = false
 	strain = 0.0
@@ -471,7 +550,13 @@ func _scarf_pull(dt: float) -> void:
 		hook = null
 		return
 	hook_t += dt
-	if on_post():
+	if on_post() and vert_air:
+		# haul himself back down into the arena
+		var n := K.flat(hook.p - pos).normalized()
+		vel = (vel + n * T.v.zip_pull * dt).limit_length(maxf(vel.length(), T.v.top_speed + 10.0))
+		rope = K.flat(hook.p - pos).length()
+		taut = false
+	elif on_post():
 		_swing(dt)
 	else:
 		_tug(dt)
@@ -482,7 +567,7 @@ func _tug(dt: float) -> void:
 	var to: Vector3 = K.flat(hook.pos - pos)
 	var dist := to.length()
 	var n := to / maxf(dist, 0.01)
-	rope = maxf(minf(rope, dist + 1.5) - T.v.tug_reel * (1.5 if turbo_on else 1.0) * dt, 4.6)
+	rope = maxf(minf(rope, dist + 1.5) - T.v.tug_reel * (1.5 if turbo_on else 1.0) * (2.0 if hook.state == "tumble" else 1.0) * dt, 13.0 if hook.state == "tumble" else 4.6)
 	var apart: float = (hook.vel - vel).dot(n)
 	var stretch := maxf(0.0, dist - rope)
 	var pull := 0.0
@@ -492,8 +577,13 @@ func _tug(dt: float) -> void:
 	taut = stretch > 0.0
 	# the scarf can turn Luke or slow him, never speed him up
 	vel = (vel + n * pull * T.v.tug_luke * dt).limit_length(vel.length())
-	hook.vel -= n * pull / T.v.raider_weight * dt
-	if dist < 18.0:
+	hook.vel -= n * pull / T.v.raider_weight * dt * (3.0 if hook.state == "tumble" else 1.0)
+	# pulling across its path tips it over much faster than pulling along it
+	var across := absf(n.dot(K.right(hook.yaw)))
+	hook.unbalance(strain * (0.3 + 0.7 * across) * T.v.topple_rate * (1.3 if turbo_on else 1.0) * dt, hook_side)
+	if hook == null:
+		return
+	if dist < 18.0 and hook.state != "tumble":
 		# close in, it gets dragged up level with him so they wrestle side by side
 		var beside: Vector3 = pos + right() * hook_side * 5.4 + fwd() * 2.0
 		var near := 1.0 - clampf((dist - 6.0) / 12.0, 0.0, 1.0)
@@ -504,7 +594,7 @@ func _tug(dt: float) -> void:
 	if strain > 0.75 and randf() < dt * 14.0:
 		g.shake(0.08)
 		g.sfx.play("creak")
-	if hook_t > T.v.tug_hold or dist > reach() * 1.6:
+	if hook_t > T.v.tug_hold or dist > maxf(reach(), 40.0) * 1.7:
 		let_go(true)
 
 func _swing(dt: float) -> void:
@@ -586,11 +676,14 @@ func _pose(dt: float) -> void:
 	if defend_t > 0.0:
 		mode = "swipe"
 		var f := 1.0 - defend_t / maxf(T.v.defend_time, 0.01)
-		var a := lerpf(-0.2, 3.3, f)
-		tip = position + frame * ((fwd() * cos(a) + right() * defend_side * sin(a)) * T.v.defend_radius + Vector3.UP * 1.5)
+		var a := lerpf(-0.2, 3.3, f) if defend_side != 0.0 else lerpf(0.0, TAU, f)
+		tip = position + frame * ((fwd() * cos(a) + right() * (defend_side if defend_side != 0.0 else 1.0) * sin(a)) * T.v.defend_radius + Vector3.UP * 1.5)
 	elif hook != null:
 		mode = "grab"
 		tip = hook_pos()
+	elif throw_t > 0.0:
+		mode = "grab"
+		tip = g.world.lift(K.flat(pos) + throw_dir * throw_len() + Vector3.UP * (pos.y + 1.6), tun)
 	elif stamp_t > 0.0:
 		mode = "stamp"
 		tip = g.world.lift(Vector3(pos.x, g.world.ground(pos, tun), pos.z) + fwd() * 0.5, tun)

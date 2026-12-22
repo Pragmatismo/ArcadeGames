@@ -17,6 +17,8 @@ const Fx = preload("fx.gd")
 const Sfx = preload("sfx.gd")
 const Hud = preload("hud.gd")
 const Menu = preload("menu.gd")
+const Controls = preload("controls.gd")
+const Views = preload("views.gd")
 const BEST_PATH := "user://turbo_luke_best.txt"
 
 var world: Node3D
@@ -25,6 +27,7 @@ var fx: Node3D
 var sfx: Node
 var hud: Control
 var menu: Control
+var views: Control
 var cam := Camera3D.new()
 var raiders: Array = []
 var rockets: Array = []
@@ -33,6 +36,7 @@ var flames: MultiMeshInstance3D
 var cam_up := Basis.IDENTITY
 var cam_duel := 0.0 # eases to 1 while Luke is wrestling a raider
 var cam_side := Vector3.ZERO
+var cam_over := 0.0 # eases to 1 when a raider is blocking the view
 
 var state := "title" # title, play, dead
 var phase := "zone" # zone, open, dash
@@ -58,6 +62,19 @@ var cam_y := 0.0
 var msg := ""
 var msg_col := Color.WHITE
 var msg_t := 0.0
+var toast := ""
+var toast2 := ""
+var toast_t := 0.0
+var pile := 0 # bikes taken down in the current pile-up
+var pile_t := 0.0
+
+# where the Sharpshooter style is aiming
+var aim_at := Vector2.ZERO # on screen
+var aim_dir := Vector3.FORWARD # on the map
+var pointed = null # what's under the crosshair
+var pad_aim := false
+var last_mouse := Vector2.ZERO
+
 var incoming := {-1.0: 0.0, 1.0: 0.0} # how close a rocket is on each side, 0 to 1
 
 # switches in the F2 menu
@@ -83,6 +100,9 @@ func _ready() -> void:
 	cam.current = true
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	views = Views.new()
+	views.g = self
+	layer.add_child(views)
 	hud = Hud.new()
 	hud.g = self
 	layer.add_child(hud)
@@ -93,6 +113,7 @@ func _ready() -> void:
 		best = int(FileAccess.get_file_as_string(BEST_PATH))
 	new_game()
 	state = "title"
+	apply_style()
 
 func _actions() -> void:
 	var list := {
@@ -103,11 +124,24 @@ func _actions() -> void:
 		"tl_grapple": [[KEY_SPACE], [JOY_BUTTON_A], []],
 		"tl_def_l": [[KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], []],
 		"tl_def_r": [[KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], []],
+		"tl_jump": [[KEY_SHIFT, KEY_CTRL], [JOY_BUTTON_X], []],
+		"tl_controls": [[KEY_F3], [JOY_BUTTON_DPAD_UP], []],
+		"tl_view": [[KEY_F4], [JOY_BUTTON_DPAD_DOWN], []],
 		"tl_restart": [[KEY_R], [JOY_BUTTON_BACK], []],
 		"tl_pause": [[KEY_ESCAPE], [JOY_BUTTON_START], []],
 		"tl_menu": [[KEY_F2], [], []],
 		"tl_mute": [[KEY_M], [], []],
 	}
+	var clicks := {"tl_click_l": [MOUSE_BUTTON_LEFT, JOY_BUTTON_RIGHT_SHOULDER], "tl_click_r": [MOUSE_BUTTON_RIGHT, JOY_BUTTON_LEFT_SHOULDER]}
+	for a in clicks:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+			var mb := InputEventMouseButton.new()
+			mb.button_index = clicks[a][0]
+			InputMap.action_add_event(a, mb)
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = clicks[a][1]
+			InputMap.action_add_event(a, jb)
 	for a in list:
 		if InputMap.has_action(a):
 			continue # so you can override these in Project Settings
@@ -201,6 +235,7 @@ func _finish_job() -> void:
 	next_job = -1
 
 func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_finish_job()
 
 func _load_zone(sp: float) -> void:
@@ -214,6 +249,8 @@ func _load_zone(sp: float) -> void:
 	rockets.clear()
 	packs.clear()
 	flames.clear()
+	views.clear()
+	pile = 0
 	cam_up = Basis.IDENTITY
 	world = World.new()
 	add_child(world)
@@ -283,25 +320,94 @@ func _process(dt: float) -> void:
 		paused = false
 		new_game()
 	if state == "title" or (state == "dead" and slow_t <= 0.0):
-		if Input.is_action_just_pressed("tl_grapple"):
+		if Input.is_action_just_pressed("tl_grapple") or (Controls.uses_mouse() and not menu.visible and Input.is_action_just_pressed("tl_click_l")):
 			paused = false
 			new_game()
 			return
-	var stopped: bool = paused or (menu.visible and menu.pause_game)
+	if Input.is_action_just_pressed("tl_controls"):
+		next_controls()
+	if Input.is_action_just_pressed("tl_view"):
+		next_view()
+	toast_t -= dt
+	var stopped := halted()
+	_mouse_aim()
 	sfx.hum(player.speed(), player.turbo_on, state == "play" and player.cutout <= 0.0 and not stopped, player.strain if player.has_raider() else 0.0)
 	if not stopped:
-		var inp := {
-			"steer": Input.get_axis("tl_left", "tl_right"),
-			"turbo": Input.is_action_pressed("tl_turbo"),
-			"brake": Input.is_action_pressed("tl_brake"),
-			"grab": Input.is_action_just_pressed("tl_grapple"),
-			"grab_held": Input.is_action_pressed("tl_grapple"),
-			"def_l": Input.is_action_just_pressed("tl_def_l"),
-			"def_r": Input.is_action_just_pressed("tl_def_r"),
-		}
-		advance(minf(dt, 0.1), inp)
+		advance(minf(dt, 0.1) * views.time_scale(), Controls.read(self))
 	_camera(dt, stopped)
 	hud.queue_redraw()
+
+func halted() -> bool:
+	return paused or (menu.visible and menu.pause_game)
+
+func next_controls() -> void:
+	T.opts.controls = (int(T.opts.controls) + 1) % Controls.NAMES.size()
+	_tell("CONTROLS: " + Controls.NAMES[T.opts.controls].to_upper(), Controls.BLURB[T.opts.controls])
+
+func next_view() -> void:
+	T.opts.view = (int(T.opts.view) + 1) % Views.NAMES.size()
+	_tell("VIEW: " + Views.NAMES[T.opts.view].to_upper(), Views.BLURB[T.opts.view])
+
+func _tell(a: String, b: String) -> void:
+	toast = a
+	toast2 = b
+	toast_t = 2.2
+	player.let_go(false)
+	apply_style()
+	T.save()
+
+## Puts the chosen control style and view into effect.
+func apply_style() -> void:
+	views.set_mode(int(T.opts.view))
+	menu.paint_style()
+
+## Sharpshooter: find what the crosshair (or right stick) is pointing at.
+func _mouse_aim() -> void:
+	var playing: bool = Controls.uses_mouse() and state == "play" and not halted() and not menu.visible
+	var want := Input.MOUSE_MODE_HIDDEN if playing else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
+	pointed = null
+	if not playing:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	var mouse := get_viewport().get_mouse_position()
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	# whichever was touched last does the aiming
+	if stick.length() > 0.4:
+		pad_aim = true
+	elif mouse != last_mouse:
+		pad_aim = false
+	last_mouse = mouse
+	var me: Vector3 = world.lift(player.pos, player.tun)
+	if pad_aim:
+		if stick.length() > 0.4:
+			aim_dir = (K.right(cam_yaw) * stick.x - K.fwd(cam_yaw) * stick.y).normalized()
+		var spot: Vector3 = me + world.frame(player.pos, player.tun) * (aim_dir * 22.0 + Vector3.UP * 1.5)
+		aim_at = cam.unproject_position(spot) if not cam.is_position_behind(spot) else screen * 0.5
+	else:
+		aim_at = mouse
+		# where does that line of sight meet the ground Luke is riding on?
+		var fr: Basis = world.frame(player.pos, player.tun)
+		var up := fr * Vector3.UP
+		var from := cam.project_ray_origin(mouse)
+		var ray := cam.project_ray_normal(mouse)
+		var hit = Plane(up, me + up * 1.5).intersects_ray(from, ray)
+		var d: Vector3 = (hit - me) if hit != null else ray
+		d = K.flat(fr.inverse() * d)
+		aim_dir = d.normalized() if d.length() > 0.5 else player.fwd()
+	# nearest thing to the crosshair wins, and it doesn't have to be exact
+	var near := screen.y * 0.15
+	for o in player.in_reach:
+		if not still_there(o):
+			continue
+		var at: Vector3 = o.p + Vector3.UP * 3.0 if typeof(o) == TYPE_DICTIONARY else o.global_position + Vector3.UP * 2.0
+		if cam.is_position_behind(at):
+			continue
+		var l := cam.unproject_position(at).distance_to(aim_at)
+		if l < near:
+			near = l
+			pointed = o
 
 ## Moves the game on by dt seconds, in small steps so fast things never skip through walls.
 func advance(dt: float, inp: Dictionary) -> void:
@@ -314,6 +420,9 @@ func advance(dt: float, inp: Dictionary) -> void:
 		inp.grab = false
 		inp.def_l = false
 		inp.def_r = false
+		inp["throw"] = false
+		inp["jump"] = false
+		inp["spin"] = false
 
 func _step(dt: float, inp: Dictionary) -> void:
 	time += dt
@@ -331,6 +440,9 @@ func _step(dt: float, inp: Dictionary) -> void:
 		_pressure(dt)
 		_phase()
 	combo_t -= dt
+	pile_t -= dt
+	if pile_t <= 0.0:
+		pile = 0
 	if combo_t <= 0.0:
 		combo = 1
 	if state == "play":
@@ -365,14 +477,17 @@ func _step(dt: float, inp: Dictionary) -> void:
 func _tidy() -> void:
 	raiders = raiders.filter(func(r): return is_instance_valid(r) and not r.dead)
 	for s in player.best:
-		if not _still_there(player.best[s]):
+		if not still_there(player.best[s]):
 			player.best[s] = null
-	if not _still_there(player.hook):
+	player.in_reach = player.in_reach.filter(still_there)
+	if not still_there(pointed):
+		pointed = null
+	if not still_there(player.hook):
 		player.hook = null
 		player.taut = false
 
-func _still_there(o) -> bool:
-	return typeof(o) == TYPE_DICTIONARY or raiders.has(o)
+func still_there(o) -> bool:
+	return typeof(o) == TYPE_DICTIONARY or (typeof(o) == TYPE_OBJECT and is_instance_valid(o) and not o.dead)
 
 func _phase() -> void:
 	if phase == "zone" and kills >= need:
@@ -398,7 +513,7 @@ func _defend() -> void:
 	for r in rockets:
 		var d := K.flat(r.pos - player.pos)
 		if not r.deflected and d.length() < reach and d.normalized().dot(player.right() * player.defend_side) > -0.35:
-			r.deflect(player.defend_side)
+			r.deflect(player.defend_side if player.defend_side != 0.0 else (1.0 if d.dot(player.right()) >= 0.0 else -1.0))
 			player.cool(T.v.defend_cool)
 			score_up(200, "DEFLECTED!", K.TEAL)
 			sfx.play("deflect")
@@ -412,6 +527,42 @@ func _defend() -> void:
 			score_up(100, "PARRIED!", K.TEAL)
 			sfx.play("deflect")
 			fx.burst(player.pos + d2 * 0.6 + Vector3.UP * 2.0, 14, K.TEAL, 18)
+
+## For the action views: something worth looking at.
+func moment(r, size_of: int, word: String) -> void:
+	views.moment(r, r.pos, size_of, word)
+
+## A raider has just gone over. Counts the pile-up if Luke started it.
+func toppled(r) -> void:
+	if r.by_luke <= 0.0:
+		return
+	pile = pile + 1 if pile_t > 0.0 else 1
+	pile_t = 3.0
+	if pile == 1:
+		score_up(200, "OFF BALANCE!", K.TEAL)
+		moment(r, 2, "OFF BALANCE!")
+	else:
+		score_up(300 * pile, "%d BIKE PILE-UP!" % pile, K.PINK)
+		moment(r, 1 + pile, "%d BIKE PILE-UP!" % pile)
+		slow_t = 0.12
+
+## A thrown scarf picks up crystals it passes.
+func snag(from: Vector3, dir: Vector3, ln: float, wide: float) -> void:
+	for o in world.gems:
+		if o.dead or absf(o.p.y - from.y) > 9.0:
+			continue
+		var d := K.flat(o.p - from)
+		if d.length_squared() > (ln + wide) * (ln + wide):
+			continue
+		if d.distance_to(dir * clampf(d.dot(dir), 0.0, ln)) < wide:
+			_take(o)
+
+func _take(o: Dictionary) -> void:
+	world.break_obj(o)
+	player.cool(4.0)
+	score_up(50)
+	sfx.play("gem")
+	fx.burst(o.p, 8, K.TEAL, 10)
 
 func bat_hit(r, power := 1.0) -> void:
 	if state != "play":
@@ -440,11 +591,7 @@ func smash(o: Dictionary, v: Vector3) -> void:
 func _gems() -> void:
 	for o in world.gems:
 		if not o.dead and o.p.distance_to(player.pos + Vector3.UP) < 3.2:
-			world.break_obj(o)
-			player.cool(4.0)
-			score_up(50)
-			sfx.play("gem")
-			fx.burst(o.p, 8, K.TEAL, 10)
+			_take(o)
 
 ## The pack is what kills Luke: bats up close, and a swarm if he is caught slow.
 func _pressure(dt: float) -> void:
@@ -515,19 +662,51 @@ func _contacts(dt: float) -> void:
 	for a in raiders:
 		if a.dead or not a.loose():
 			continue
+		if a.state == "tumble":
+			_bowl(a)
+			continue
 		for b in raiders:
 			if b == a or b.dead or b.tun != a.tun or a.pos.distance_squared_to(b.pos) > 22.0:
 				continue
 			var bump: float = (a.vel - b.vel).length()
-			if bump > 16.0:
+			if bump > 13.0:
+				# knocks a mate over rather than blowing it up on the spot
 				var away := K.flat(b.pos - a.pos).normalized()
-				b.damage += bump * T.v.crash_damage * 0.6
-				b.shove(away * bump * 1.2, true)
-				a._crash(bump * T.v.crash_damage * 0.8, "PILE UP!")
-				if b.damage >= 100.0 and not b.dead:
-					wreck(b, "PILE UP!")
+				b.by_luke = maxf(b.by_luke, a.by_luke)
+				b.damage += bump * T.v.crash_damage * 0.25
+				b.shove(away * bump, false)
+				b.unbalance(bump * 1.6, signf(away.dot(K.right(b.yaw))))
+				a._crash(bump * T.v.crash_damage * 0.4, "PILE UP!")
 				if a.dead:
 					break
+				if a.state != "held":
+					a.unbalance(bump * 2.0, a.hit_side)
+
+## A cartwheeling bike takes the legs out from under anyone it meets.
+func _bowl(a) -> void:
+	if a.chain >= int(T.v.tumble_chain) or a.tum_age < 0.1:
+		return
+	var reach: float = T.v.tumble_reach
+	for b in raiders:
+		if a.bowled >= int(T.v.tumble_mates):
+			return
+		if b == a or b.dead or b.tun != a.tun or b.state in ["tumble", "burning"]:
+			continue
+		if a.pos.distance_squared_to(b.pos) > reach * reach or (player.has_raider() and player.hook == b):
+			continue
+		var bump: float = (a.vel - b.vel).length()
+		if bump < 9.0:
+			continue
+		var away := K.flat(b.pos - a.pos).normalized()
+		b.by_luke = maxf(b.by_luke, a.by_luke)
+		b.cause = "PILE UP!"
+		b.vel = b.vel * 0.75 + a.vel * 0.3 + away * minf(bump * 0.35, 14.0)
+		a.vel *= 0.88
+		a.bowled += 1
+		b.topple(signf(away.dot(K.right(b.yaw))), a.chain + 1)
+		sfx.play("clang")
+		fx.burst(b.pos + Vector3.UP * 1.5, 16, K.GOLD, 20)
+		shake(0.25)
 
 func wreck(r, label := "") -> void:
 	if r.dead:
@@ -539,6 +718,10 @@ func wreck(r, label := "") -> void:
 	combo_t = 4.5
 	if label == "":
 		label = r.cause if r.cause != "" else "WRECKED!"
+	if r.by_luke > 0.0:
+		moment(r, 2, label)
+		if pile > 1 and pile_t > 0.0:
+			label = "%d BIKE PILE-UP!" % pile
 	score_up(500, label + ("  x%d" % combo if combo > 1 else ""), K.GOLD)
 	fx.explode(r.pos + Vector3.UP * 1.5, 1.7)
 	shake(0.3)
@@ -552,6 +735,7 @@ func _blast(p: Vector3, skip) -> void:
 			continue
 		var d := K.flat(o.pos - p)
 		if d.length() < 10.0:
+			o.by_luke = maxf(o.by_luke, skip.by_luke if skip else 0.0)
 			o.shove(d.normalized() * 34.0, true)
 			o.add_heat(30.0, "CHAIN REACTION!")
 
@@ -684,6 +868,10 @@ func _camera(dt: float, stopped: bool) -> void:
 		cam.h_offset = -3.4 # leaves room for the controls list
 		return
 	cam.h_offset = 0.0
+	if views.look_back(cam):
+		flames.draw()
+		player.scarf.draw(cam.position, player.heat / 100.0)
+		return
 	if stopped:
 		dt = 0.0
 	var sp: float = player.speed()
@@ -714,12 +902,22 @@ func _camera(dt: float, stopped: bool) -> void:
 	cam_side = cam_side.lerp(side * duel, 1.0 - exp(-4.0 * dt))
 	mid += cam_up * cam_side
 	var back: Vector3 = -f * T.v.cam_dist * (1.0 + 0.55 * cam_duel)
+	# if a raider rides into the gap between the camera and Luke, rise up and look over it
+	var blocked := 0.0
+	for r in raiders:
+		if r.dead or r.tun != player.tun or (player.has_raider() and r == player.hook):
+			continue
+		var gap2: Vector3 = K.flat(r.pos - p)
+		var behind := -gap2.dot(f)
+		if behind > 1.0 and behind < T.v.cam_dist + 5.0:
+			blocked = maxf(blocked, 1.0 - clampf((absf(gap2.dot(K.right(cam_yaw))) - 3.0) / 4.0, 0.0, 1.0))
+	cam_over = lerpf(cam_over, blocked, 1.0 - exp(-(5.0 if blocked > cam_over else 2.0) * dt))
 	if player.tun:
 		var at := K.flat(p) + back
 		var room: float = world.depth(at, true)
 		if room < 1.5:
 			back += world.wall_normal(at, true) * (1.5 - room)
-	cam.position = mid + cam_up * (back + Vector3.UP * (cam_y + T.v.cam_height + 3.0 * cam_duel))
+	cam.position = mid + cam_up * (back + Vector3.UP * (cam_y + T.v.cam_height + 3.0 * cam_duel + 6.0 * cam_over))
 	var under: float = world.ground(cam.position, player.tun) if world.rho(cam.position) < 0.0 else 0.0
 	cam.position.y = maxf(cam.position.y, under + 2.2)
 	cam.look_at(mid + cam_up * (f * 9.0 + Vector3.UP * (cam_y + 1.9)), cam_up * Vector3.UP)

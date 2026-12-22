@@ -36,6 +36,9 @@ const GROUPS := [
 	["SCARF: GRAPPLE", [
 		["reach_cold", "Reach when cold", 10, 90, 1, 34, "Metres"],
 		["reach_hot", "Reach at redline", 10, 130, 1, 56, "Metres"],
+		["throw_time", "Throw speed", 0.1, 1.5, 0.05, 0.4, "Seconds for the scarf to fly out and back when it hits nothing"],
+		["throw_width", "Catch width", 1, 15, 0.5, 5, "How near the flying scarf must pass to grab something"],
+		["zip_pull", "Pull towards posts in the air", 0, 150, 5, 60, "Grab a post while flying off the vert ramp to haul Luke back in"],
 		["swing_reel", "Swing pull-in", 0, 50, 1, 6, "How fast the scarf shortens during a swing"],
 		["swing_min", "Tightest swing", 4, 40, 1, 11, "Smallest swing radius in metres"],
 		["swing_hold", "Longest hold", 0.5, 8, 0.1, 3, "Seconds before the scarf lets go"],
@@ -51,6 +54,7 @@ const GROUPS := [
 		["burn_range", "Burn distance", 3, 15, 0.5, 7, "How close a grabbed raider must be for the jets to burn it"],
 		["burn_held", "Burn boost when grabbed", 0.2, 5, 0.1, 1.1, "Multiplies burn power on a grabbed raider"],
 		["crash_damage", "Crash damage", 0, 10, 0.1, 2.2, "Damage per unit of impact speed. Raiders can take 100"],
+		["topple_rate", "Pull off balance", 0, 200, 5, 90, "How fast a hard pull uses up a raider's balance. They have 100"],
 		["fling_power", "Fling power", 5, 100, 1, 16, "How hard a raider is thrown on release"],
 	]],
 	["SCARF: JUMP AND DEFEND", [
@@ -62,6 +66,13 @@ const GROUPS := [
 		["defend_cooldown", "Defend recovery", 0, 2, 0.05, 0.3, "Wait before the next swipe"],
 		["defend_cool", "Deflect cooling", 0, 60, 1, 12, "Heat lost by hitting a rocket"],
 		["deflect_luck", "Deflect luck", 0, 1, 0.05, 0.65, "Chance a hit rocket goes after a raider"],
+	]],
+	["TUMBLING", [
+		["tumble_time", "Tumble lasts", 0.3, 6, 0.1, 2.0, "Seconds before the bike blows up"],
+		["tumble_reach", "Bowling width", 2, 12, 0.2, 5.4, "How near a tumbling bike must pass to take out a mate"],
+		["tumble_chain", "Longest chain", 0, 6, 1, 2, "How many times a tumble can pass from bike to bike"],
+		["tumble_mates", "Mates per tumble", 0, 8, 1, 2, "How many others each tumbling bike can take down"],
+		["tumble_bounce", "Tumble bounce", 0, 30, 0.5, 10, "How high tumbling bikes leap"],
 	]],
 	["FLAME TRAIL", [
 		["flame_time", "Trail lasts", 0.2, 6, 0.1, 2.2, "Seconds"],
@@ -80,7 +91,7 @@ const GROUPS := [
 	]],
 	["RAIDERS", [
 		["raider_count", "Raiders at once", 0, 24, 1, 9, "Each new zone adds one more"],
-		["kill_target", "Wrecks to open tunnel", 1, 40, 1, 8, "Each new zone adds three more"],
+		["kill_target", "Wrecks to open tunnel", 1, 60, 1, 12, "Each new zone adds three more"],
 		["raider_speed", "Raider speed", 15, 130, 1, 60, ""],
 		["raider_accel", "Raider agility", 10, 150, 1, 44, ""],
 		["pack_turn", "Pack turning circle", 5, 150, 1, 32, "Degrees per second. Lower is easier to out-fly"],
@@ -109,6 +120,8 @@ const GROUPS := [
 
 static var v := {}
 static var defs := {}
+## Which control style and action view are in use. Saved and copied along with the sliders.
+static var opts := {"controls": 1, "view": 1}
 
 static func setup() -> void:
 	for g in GROUPS:
@@ -132,7 +145,9 @@ static func is_changed(k: String) -> bool:
 	return absf(v[k] - float(defs[k][5])) > 0.0001
 
 static func to_text() -> String:
-	var out := "TURBO LUKE SETTINGS v1\n"
+	var out := "TURBO LUKE SETTINGS v1\n\n[STYLE]\ncontrols = %d   # %s\nview = %d   # %s\n" % [
+		opts.controls, load("res://turbo_luke/controls.gd").NAMES[opts.controls],
+		opts.view, load("res://turbo_luke/views.gd").NAMES[opts.view]]
 	for g in GROUPS:
 		out += "\n[%s]\n" % g[0]
 		for d in g[1]:
@@ -148,9 +163,13 @@ static func to_text() -> String:
 static func from_text(txt: String, only_changed := false) -> int:
 	var n := 0
 	for line in txt.split("\n"):
+		var bits := line.split("#")[0].split("=")
+		if bits.size() == 2 and opts.has(bits[0].strip_edges()):
+			opts[bits[0].strip_edges()] = clampi(int(bits[1]), 0, 3 if bits[0].strip_edges() == "controls" else 4)
+			n += 1
+			continue
 		if only_changed and not line.contains("# was"):
 			continue
-		var bits := line.split("#")[0].split("=")
 		if bits.size() != 2:
 			continue
 		var k := bits[0].strip_edges()

@@ -1,6 +1,7 @@
 extends Control
 const T = preload("tuning.gd")
 const K = preload("kit.gd")
+const C = preload("controls.gd")
 const INK := Color("170c2b")
 const CREAM := Color("fff3d6")
 var g
@@ -17,11 +18,15 @@ func _ready() -> void:
 	plain.variation_embolden = 0.4
 
 func text(s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = null) -> void:
+	text_on(self, s, p, size_px, c, align, f)
+
+## Draws on any control, so other overlays can share the lettering.
+func text_on(on: CanvasItem, s: String, p: Vector2, size_px: int, c: Color, align := 0, f: Font = null) -> void:
 	f = f if f else bold
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 	p.x -= w * 0.5 * align
-	draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(6, size_px / 5), INK)
-	draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, c)
+	on.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, maxi(6, size_px / 5), INK)
+	on.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, c)
 
 func bar(p: Vector2, w: float, h: float, f: float, c: Color, mark := -1.0) -> void:
 	var sl := h * 0.4
@@ -53,13 +58,17 @@ func _draw() -> void:
 	if g.state == "title":
 		_title(w, h)
 		return
-	# grapple prompts
-	if g.state == "play" and p.hook == null:
-		for s in [-1.0, 1.0]:
-			var o = p.best[s]
-			if o is Dictionary or is_instance_valid(o):
-				var at: Vector3 = o.p + Vector3.UP * 3.0 if o is Dictionary else o.global_position + Vector3.UP * 2.0
-				_world_mark(at, "A + SPACE" if s < 0 else "D + SPACE", K.TEAL if o is Dictionary else K.ORANGE)
+	if g.state == "play" and g.views.glance > 0.0:
+		text(g.views.caption, Vector2(w * 0.5, h * 0.93 + 44), 64, K.GOLD, 1)
+		return # nothing else on screen while he looks back
+	_scarf_marks(p)
+	if C.uses_mouse() and g.state == "play" and not g.menu.visible:
+		var m: Vector2 = g.aim_at
+		var mc := K.ORANGE if g.pointed != null else CREAM
+		for i in 4:
+			var q := Vector2.RIGHT.rotated(i * PI / 2)
+			draw_line(m + q * 9, m + q * 26, INK, 9)
+			draw_line(m + q * 11, m + q * 24, mc, 4)
 	# rocket warnings
 	for s in [-1.0, 1.0]:
 		var n: float = g.incoming[s]
@@ -71,7 +80,7 @@ func _draw() -> void:
 				var y0 := h * 0.24 + i * h * 0.11
 				draw_colored_polygon(PackedVector2Array([Vector2(x, y0), Vector2(x - s * 90, y0 + h * 0.055), Vector2(x, y0 + h * 0.11)]), c)
 			var can: bool = n > 1.0 - clampf((T.v.defend_radius - 6.0) / 60.0, 0.0, 0.95) - 0.12
-			text("Q" if s < 0 else "E", Vector2(x - s * 165, h * 0.5), 130 if can else 90, K.TEAL if can else CREAM, 1)
+			text(C.defend_label(s), Vector2(x - s * 165, h * 0.5), (130 if can else 90) if C.defend_label(s).length() < 2 else (72 if can else 50), K.TEAL if can else CREAM, 1)
 			text("ROCKET", Vector2(x - s * 165, h * 0.5 + 44), 32, K.PINK, 1)
 	# top line
 	text("ZONE %d" % g.zone, Vector2(50, 76), 52, K.GOLD)
@@ -95,24 +104,34 @@ func _draw() -> void:
 		if not g.cam.is_position_behind(at2):
 			var s2: Vector2 = g.cam.unproject_position(at2) * (size / g.get_viewport().get_visible_rect().size)
 			bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
-			var tip := "BURN: HOLD W" if p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0 else ("HEAT UP: HOLD W" if not p.hot() else "HAUL!")
+			bar(s2 + Vector2(-74, 24), 140, 9, clampf(o.balance / 100.0, 0, 1), K.TEAL)
+			var tip := "HAUL!"
+			if o.state == "tumble":
+				tip = "SWING IT! LET GO TO BOWL"
+			elif p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0:
+				tip = "BURN: HOLD W"
+			elif o.balance < 75.0:
+				tip = "WOBBLING! LET GO"
+			elif not p.hot():
+				tip = "HEAT UP: HOLD W"
 			text(tip, s2 + Vector2(0, -14), 26, K.GOLD, 1)
 	# heat and speed
+	var hb: float = h - g.views.bottom()
 	var hx := w * 0.5 - 330.0
 	var hot: float = p.heat / 100.0
 	var hc := K.TEAL.lerp(K.GOLD, clampf(hot * 2.0, 0, 1)).lerp(K.PINK, clampf(hot * 2.0 - 1.0, 0, 1))
 	if hot > 0.82 and fmod(g.time, 0.16) < 0.08:
 		hc = Color.WHITE
-	text("HEAT", Vector2(hx, h - 92), 30, CREAM)
+	text("HEAT", Vector2(hx, hb - 92), 30, CREAM)
 	if p.cutout > 0.0:
-		text("ENGINE OUT", Vector2(w * 0.5, h - 92), 34, K.PINK, 1)
-		bar(Vector2(hx, h - 80), 660, 34, 1.0 - p.cutout / maxf(T.v.cutout_time, 0.01), Color("8f86ad"))
+		text("ENGINE OUT", Vector2(w * 0.5, hb - 92), 34, K.PINK, 1)
+		bar(Vector2(hx, hb - 80), 660, 34, 1.0 - p.cutout / maxf(T.v.cutout_time, 0.01), Color("8f86ad"))
 	else:
 		if hot > 0.82:
-			text("REDLINE x2", Vector2(w * 0.5, h - 92), 34, K.PINK, 1)
-		bar(Vector2(hx, h - 80), 660, 34, hot, hc, T.v.burn_from / 100.0)
-	text("%d" % int(p.speed() * 4.0), Vector2(hx + 660, h - 90), 58, CREAM, 2)
-	text("MPH", Vector2(hx + 675, h - 90), 24, K.TEAL)
+			text("REDLINE x2", Vector2(w * 0.5, hb - 92), 34, K.PINK, 1)
+		bar(Vector2(hx, hb - 80), 660, 34, hot, hc, T.v.burn_from / 100.0)
+	text("%d" % int(p.speed() * 4.0), Vector2(hx + 660, hb - 90), 58, CREAM, 2)
+	text("MPH", Vector2(hx + 675, hb - 90), 24, K.TEAL)
 	# caught
 	if p.caught > 1.0:
 		var c2 := K.PINK if fmod(g.time, 0.3) < 0.2 or p.caught < 55.0 else Color.WHITE
@@ -121,6 +140,11 @@ func _draw() -> void:
 	_radar(Vector2(w - 170, h - 170), 125.0)
 	if not g.menu.visible:
 		text("F2  TUNING", Vector2(50, h - 44), 24, CREAM, 0, plain)
+		text("F4  VIEW: " + g.views.NAMES[T.opts.view].to_upper(), Vector2(50, h - 78), 24, CREAM, 0, plain)
+		text("F3  CONTROLS: " + C.NAMES[C.mode()].to_upper(), Vector2(50, h - 112), 24, CREAM, 0, plain)
+	if g.toast_t > 0.0:
+		text(g.toast, Vector2(w * 0.5, h * 0.36), 54, Color(K.TEAL, minf(1.0, g.toast_t * 3.0)), 1)
+		text(g.toast2, Vector2(w * 0.5, h * 0.36 + 46), 32, Color(CREAM, minf(1.0, g.toast_t * 3.0)), 1, plain)
 	if g.flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 1, 0.97, g.flash))
 	if g.state == "dead":
@@ -130,6 +154,28 @@ func _draw() -> void:
 		text("SPACE TO RIDE AGAIN", Vector2(w * 0.5, h * 0.62), 40, K.TEAL, 1)
 	elif g.paused:
 		text("PAUSED", Vector2(w * 0.5, h * 0.45), 120, CREAM, 1)
+
+
+## Rings on the things the scarf could grab, with what to press.
+func _scarf_marks(p) -> void:
+	if g.state != "play" or p.hook != null:
+		return
+	if C.uses_mouse():
+		if g.pointed != null and g.still_there(g.pointed):
+			_mark(g.pointed, "CLICK", true)
+		return
+	var st := Input.get_axis("tl_left", "tl_right")
+	var chosen = p.pick(signf(st) if absf(st) > 0.25 else 0.0)
+	for s in [-1.0, 1.0]:
+		var o = p.best[s]
+		if typeof(o) == TYPE_DICTIONARY or is_instance_valid(o):
+			var mine: bool = C.mode() != C.QUICK or is_same(o, chosen)
+			_mark(o, C.grab_label(s, mine), mine)
+
+func _mark(o, label: String, strong: bool) -> void:
+	var post := typeof(o) == TYPE_DICTIONARY
+	var c := K.TEAL if post else K.ORANGE
+	_world_mark(o.p + Vector3.UP * 3.0 if post else o.global_position + Vector3.UP * 2.0, label, c if strong else Color(c, 0.4))
 
 func _radar(c: Vector2, r: float) -> void:
 	draw_circle(c, r + 5, Color(INK, 0.9))
@@ -162,11 +208,11 @@ func _title(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(INK, 0.35))
 	text("TURBO LUKE", Vector2(w * 0.5, h * 0.24), 190, K.TEAL, 1)
 	text("REDLINE PROTOTYPE", Vector2(w * 0.5, h * 0.31), 48, K.PINK, 1)
-	var rows := [["A  D", "Steer"], ["W", "Turbo. Hot jets leave a trail of fire"], ["S", "With A or D: powerslide"],
-		["A or D + SPACE", "Scarf grabs posts and raiders. Hold, then let go"],
-		["SPACE", "Jump"], ["Q  E", "Whip away rockets and bats"],
-		["F2", "Tuning sliders"], ["R / ESC / M", "Restart / pause / mute"]]
-	var y := h * 0.44
+	var rows := [["A  D", "Steer"], ["W", "Turbo. Hot jets leave a trail of fire"], ["S", "With A or D: powerslide"]]
+	rows.append_array(C.ROWS[C.mode()])
+	rows.append_array([["F3", "Controls: " + C.NAMES[C.mode()]], ["F4", "View: " + g.views.NAMES[T.opts.view]],
+		["F2", "Tuning sliders"], ["R / ESC / M", "Restart / pause / mute"]])
+	var y := h * 0.41
 	for r in rows:
 		text(r[0], Vector2(w * 0.2, y), 32, K.GOLD, 2)
 		text(r[1], Vector2(w * 0.2 + 36, y), 30, CREAM, 0, plain)
