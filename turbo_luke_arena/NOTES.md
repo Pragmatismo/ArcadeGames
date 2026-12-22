@@ -28,10 +28,11 @@ F4 swaps between them: Off, Action cam (slow-motion replay, top left; speed, dis
 The game plays exactly as it does on `main`. Only the look, the opening film and the screen display are different, so the two branches can be shown side by side:
 
 ```
-git worktree add ../ArcadeGames-before main     the old look, in a folder of its own next to this one
+git fetch
+git worktree add ../ArcadeGames-art art-upgrade
 ```
 
-Open `turbo_luke_arena/project.godot` in each. Settings are shared between them. (Or switch one folder back and forth with `git checkout main` and `git checkout art-upgrade`, with Godot closed.)
+Run from a folder that has `main` open, that makes a second folder next to it with the new look. Open `turbo_luke_arena/project.godot` in each. Settings are shared between them. (Or switch one folder back and forth with `git checkout art-upgrade` and `git checkout main`, with Godot closed.)
 
 **The idea:** a 1940s pin-up airbrush artist who woke up in 1987. Creamy highlights, violet shadows and hard rim light on the people and machines; neon, chrome and a permanent sunset behind them.
 
