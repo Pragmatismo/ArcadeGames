@@ -579,6 +579,15 @@ func _defend() -> void:
 			sfx.play("deflect")
 			fx.burst(player.spot() + d2 * 0.6 + Vector3.UP * 2.0, 14, K.TEAL, 18)
 
+## Luke has done something alarming here. Everyone close by flinches.
+func scare(p: Vector3, far: float, amount: float, skip = null) -> void:
+	for r in raiders:
+		if r == skip or r.dead:
+			continue
+		var l: float = K.flat(r.pos - p).length()
+		if l < far:
+			r.rattle(amount * (1.0 - 0.5 * l / far), p)
+
 ## For the action views: something worth looking at.
 func moment(r, size_of: int, word: String) -> void:
 	views.moment(r, size_of, word)
@@ -587,6 +596,7 @@ func moment(r, size_of: int, word: String) -> void:
 func toppled(r) -> void:
 	if r.by_luke <= 0.0:
 		return
+	scare(r.pos, 22.0, 0.5, r)
 	pile = pile + 1 if pile_t > 0.0 else 1
 	pile_t = 3.0
 	if pile == 1:
@@ -682,6 +692,10 @@ func _contacts(dt: float) -> void:
 		if l > 45.0 or absf(gap.y) > 2.0 + r.rad:
 			continue
 		var n := d / l if l > 0.01 else rt
+		# cutting through the group at speed puts them off their stride
+		if l < 9.0 and r.spook_t <= 0.0 and player.speed() > 56.0 and (player.vel - r.vel).length() > 14.0:
+			r.spook_t = 1.6
+			r.rattle(0.38, player.pos)
 		if player.hot() and r.state != "burning":
 			var power: float = 0.5 + 0.6 * player.heat / 100.0
 			var held: bool = player.has_raider() and player.hook == r
@@ -810,18 +824,25 @@ func _blast(p: Vector3, skip) -> void:
 		var d: Vector3 = o.spot() - p
 		if d.length() < 10.0:
 			d = K.flat(d)
+			if skip and skip.by_luke <= 0.0:
+				o.vel += d.normalized() * 5.0 # one of their own accidents: annoying, not fatal
+				continue
 			o.by_luke = maxf(o.by_luke, skip.by_luke if skip else 0.0)
 			o.shove(d.normalized() * 34.0, true)
 			o.add_heat(30.0, "CHAIN REACTION!")
 
-func boom_drum(o: Dictionary, by_luke: bool) -> void:
+## by_luke: he hit it himself. who: the raider who did, if one did.
+func boom_drum(o: Dictionary, by_luke: bool, who = null) -> void:
 	if o.dead:
 		return
 	world.break_obj(o)
 	fx.explode(o.p + Vector3.UP, 1.0 if o.get("mine", false) else 1.4)
 	for r in raiders:
 		if not r.dead and r.spot().distance_to(o.p) < 10.0:
-			r.add_heat(200.0, "BOOM!")
+			if who == null or r == who or who.by_luke > 0.0:
+				r.add_heat(200.0, "BOOM!")
+			else:
+				r.add_heat(20.0, "BOOM!") # singed by a mate's mistake
 	if by_luke:
 		player.heat = minf(99.0, player.heat + 15.0)
 

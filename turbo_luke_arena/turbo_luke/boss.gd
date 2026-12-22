@@ -299,6 +299,9 @@ func blast(amount: float, _label: String) -> void:
 func shove(v: Vector3, _hard: bool) -> void:
 	vel += v / (T.v.raider_weight * weight)
 
+func rattle(_amount: float, _from := Vector3.INF) -> void:
+	pass # takes more than that
+
 func grabbed() -> void:
 	held_t = 0.0
 

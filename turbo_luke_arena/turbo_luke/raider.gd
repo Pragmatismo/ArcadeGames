@@ -64,6 +64,12 @@ var shooter_t := 0.0
 var lost := 0.0 # seconds left of being separated from the pack
 var cause := "" # what finished it off, for the score message
 var hit_side := 1.0
+var nerve := 1.0 # 1 is calm and driving well, 0 is blind panic. Luke's the one who takes it away
+var spook_t := 0.0 # wait before the same scare works again
+var look_t := 0.0 # calm riders pick a clear line a few times a second
+var detour := 0.0 # the detour it has picked, as an angle
+var dodging := false
+var doing := "" # what's on its mind, for the replay labels
 
 var body: Node3D
 var bat: Node3D
@@ -87,7 +93,8 @@ func setup(game, k: String) -> void:
 	skin.scale = Vector3.ONE * about.scale
 	body.add_child(skin)
 	skin.name = "Skin" # fixed names, so the replay's copies can find their parts
-	who = CREW[kind].pick_random()
+	if who == "": # the replay asks for somebody in particular
+		who = CREW[kind].pick_random()
 	var m := MACHINES.get(kind, MACHINES.bruiser) as Array
 	var paint: ShaderMaterial = g.look.one("paint")
 	# layer 4 is "live action": the replay camera hides it and shows its own recording
@@ -129,6 +136,8 @@ func tick(dt: float) -> void:
 	cd -= dt
 	lost -= dt
 	by_luke -= dt
+	spook_t -= dt
+	nerve = minf(1.0, nerve + dt / maxf(T.v.nerve_back, 0.1)) if state != "held" else 0.0
 	if state != "held":
 		balance = minf(100.0, balance + 18.0 * dt)
 	heat = maxf(0.0, heat - 3.0 * dt) if state != "burning" else 100.0
@@ -167,7 +176,9 @@ func _ride(dt: float, p, d: Vector3, dist: float) -> void:
 	var want := Vector3.ZERO
 	var home: Vector3 = pack.slot_pos(slot) if pack else pos
 	var gap := K.flat(home - pos)
+	doing = "in formation"
 	if state == "held":
+		doing = "fighting the scarf"
 		# fights the scarf: tries to haul Luke back towards its mates
 		want = gap.normalized() * fast
 		agile *= 0.35
@@ -176,6 +187,7 @@ func _ride(dt: float, p, d: Vector3, dist: float) -> void:
 	elif pack:
 		if gap.length() > 60.0:
 			lost = 1.0
+			doing = "catching up"
 			want = g.world.route(pos, area, home, pack.area, vel) * fast * 1.3
 		else:
 			want = pack.vel + gap * 1.5
@@ -183,39 +195,121 @@ func _ride(dt: float, p, d: Vector3, dist: float) -> void:
 			var lunge: float = T.v.swing_range * (6.0 if kind == "skimmer" else 2.2)
 			if kind == "miner" and g.world.same(area, p.area):
 				# races ahead of him to lay mines in his way
+				doing = "getting ahead to lay mines"
 				want = p.vel + K.flat(p.pos + p.fwd() * 62.0 + p.right() * sin(g.time * 1.3 + slot) * 16.0 - pos) * 1.6
 			elif dist < lunge and fights() and g.world.same(area, p.area):
 				want = p.vel + d.normalized() * maxf(0.0, dist - 5.0) * 4.0
+				doing = "going for Luke"
 			want = want.limit_length(fast * 1.35)
 	if state == "ride":
 		_shoot(dt, p, dist)
 	if fights():
 		_fight(p, d, dist)
 	# steer round obstacles, unless Luke is doing the steering
-	var sp := vel.length()
-	if sp > 6.0 and state != "held":
-		var f := vel / sp
-		var s := Vector3(-f.z, 0, f.x)
-		for o in g.world.near(pos):
-			if not o.has("r") or o.r <= 0.0 or o.get("dead", false):
-				continue
-			var od: Vector3 = o.p - pos
-			var ahead := od.dot(f)
-			if ahead > 0.0 and ahead < sp * 0.8:
-				var off := od.dot(s)
-				var room: float = o.r + 4.0
-				if absf(off) < room:
-					want -= s * (signf(off) if off != 0.0 else 1.0) * (room - absf(off)) * 9.0
+	var skill: float = T.v.driver_skill * nerve
+	dodging = false
+	if vel.length() > 6.0 and state != "held":
+		if skill > 0.45:
+			want = _clear_line(dt, want, skill)
+			if dodging:
+				agile *= 1.7
+		else:
+			want = _panic_line(want)
+	var room: float = lerpf(0.0, 3.0, skill)
 	for r in g.raiders:
 		if r != self:
 			var away := K.flat(pos - r.pos)
 			var l := away.length()
-			if l < 6.5 and l > 0.01:
-				want += away / l * (6.5 - l) * 6.0
+			var near: float = 6.5 + room if not r.loose() else 6.5 # nobody expects a mate to come cartwheeling in
+			if l < near and l > 0.01:
+				want += away / l * (near - l) * 6.0
+	if nerve < 0.45:
+		# all over the road
+		doing = "PANICKING"
+		want += K.right(yaw) * sin(g.time * 7.0 + slot * 2.1) * 26.0 * (0.45 - nerve)
 	if shaky():
 		agile *= 0.6
 		want += K.right(yaw) * sin(g.time * 11.0 + slot) * 10.0
 	vel = vel.move_toward(want, agile * dt)
+
+## A calm rider: looks well ahead, and if the way is blocked picks the nearest clear line round it.
+func _clear_line(dt: float, want: Vector3, skill: float) -> Vector3:
+	var sp := vel.length()
+	look_t -= dt
+	if look_t > 0.0:
+		if detour == 0.0:
+			return want
+	else:
+		look_t = 0.07
+		var f := (vel * 0.75 + want * 0.25).normalized()
+		var far := clampf(sp * lerpf(0.9, 1.35, skill), 22.0, 85.0)
+		var ahead := []
+		var seen := {}
+		for q in [pos, pos + f * 45.0]:
+			for o in g.world.near(q):
+				if not o.has("r") or o.r <= 0.0 or o.get("dead", false):
+					continue
+				var od: Vector3 = o.p - pos
+				var along := od.dot(f)
+				if along < -2.0 or along > far + 8.0 or absf(od.x * f.z - od.z * f.x) > 34.0:
+					continue
+				var k := Vector2(o.p.x, o.p.z)
+				if not seen.has(k):
+					seen[k] = true
+					ahead.append([K.flat(od), o.r + rad + (2.6 if o.kind == "drum" else 1.3)])
+		var was := detour
+		detour = 0.0
+		if not ahead.is_empty():
+			var top := INF
+			for a in [0.0, 0.16, -0.16, 0.34, -0.34, 0.58, -0.58, 0.9, -0.9]:
+				var way := f.rotated(Vector3.UP, a)
+				var cost: float = absf(a) + absf(a - was) * 0.35
+				for q in ahead:
+					var al: float = q[0].dot(way)
+					if al < 0.0:
+						continue
+					var miss: float = absf(q[0].x * way.z - q[0].z * way.x)
+					if miss < q[1]:
+						cost += 6.0 * (1.15 - minf(al, far) / far) + (q[1] - miss) * 0.1
+				if cost < top:
+					top = cost
+					detour = a
+		if detour == 0.0:
+			return want
+	dodging = true
+	doing = "steering round something"
+	var way2 := (vel * 0.75 + want * 0.25).normalized().rotated(Vector3.UP, detour)
+	return way2 * maxf(want.length() * 0.92, 18.0)
+
+## A rattled one: spots things late and overdoes it.
+func _panic_line(want: Vector3) -> Vector3:
+	var sp := vel.length()
+	var f := vel / sp
+	var s := Vector3(-f.z, 0, f.x)
+	for o in g.world.near(pos):
+		if not o.has("r") or o.r <= 0.0 or o.get("dead", false):
+			continue
+		var od: Vector3 = o.p - pos
+		var ahead := od.dot(f)
+		if ahead > 0.0 and ahead < sp * 0.55:
+			var off := od.dot(s)
+			var room: float = o.r + 4.0
+			if absf(off) < room:
+				want -= s * (signf(off) if off != 0.0 else 1.0) * (room - absf(off)) * 9.0
+	return want
+
+## Something Luke did has shaken it. amount: 0 to 1. from: what it's flinching away from.
+func rattle(amount: float, from := Vector3.INF) -> void:
+	if dead or state in ["burning", "tumble"]:
+		return
+	amount *= T.v.nerve_hit / lerpf(1.0, tough, 0.4)
+	nerve = maxf(0.0, nerve - amount)
+	if nerve < 0.6:
+		by_luke = maxf(by_luke, 3.0) # whatever it hits next is his doing
+	if from.is_finite() and state != "held":
+		var away := K.flat(pos - from)
+		var side := K.right(yaw) * (1.0 if away.dot(K.right(yaw)) >= 0.0 else -1.0)
+		vel += side * 15.0 * minf(amount, 1.0) / sqrt(weight)
 
 ## Going over: cartwheeling, bouncing and curling away, taking out anyone in the road.
 func _tumble(dt: float, p) -> void:
@@ -377,7 +471,7 @@ func _move(dt: float) -> void:
 			g.fx.debris(at + Vector3.UP, 6, K.ORANGE)
 			_crash(25.0 if loose() else 6.0, "HURDLED!")
 		elif hit.kind == "drum":
-			g.boom_drum(hit.obj, false)
+			g.boom_drum(hit.obj, false, self)
 		elif hit.kind in ["brick", "tower"]:
 			g.smash(hit.obj, vel)
 			_crash(into * T.v.crash_damage * (1.7 if hit.kind == "tower" else 1.0), "THROUGH THE WALL!")
@@ -391,7 +485,7 @@ func _crash(amount: float, label: String) -> void:
 	if dead:
 		return
 	if not loose() and not shaky():
-		amount *= 0.15
+		amount *= lerpf(0.6, 0.15, nerve) # calm riders ride it out
 	if amount < 3.0:
 		return
 	damage += amount / tough
@@ -474,6 +568,7 @@ func add_heat(a: float, why := "BURNED OUT!") -> void:
 	if state == "burning" or dead:
 		return
 	heat += a / tough
+	rattle(a / 90.0)
 	if heat >= 100.0:
 		cause = why
 		g.player.drop(self)
@@ -484,6 +579,8 @@ func add_heat(a: float, why := "BURNED OUT!") -> void:
 
 func grabbed() -> void:
 	by_luke = 4.0
+	nerve = 0.0
+	g.scare(pos, 24.0, 0.45, self)
 	if not state in ["burning", "tumble"]:
 		set_state("held")
 		cd = 0.7
@@ -512,6 +609,7 @@ func released(side: float) -> void:
 
 func shove(v: Vector3, hard: bool) -> void:
 	vel += v / (T.v.raider_weight * weight)
+	rattle(0.25)
 	hit_side = signf(v.dot(K.right(yaw))) if v.length() > 0.1 else 1.0
 	if loose():
 		return
