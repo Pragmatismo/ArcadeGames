@@ -50,7 +50,7 @@ def car():
     for sx in (-1, 1): m.add(tube(curve([(1.75 * sx, 3.95, -.55), (2.1 * sx, 3.75, 1.0), (2.18 * sx, 3.75, 3.0), (1.85 * sx, 3.65, 5.2), (.9 * sx, 3.35, 6.9)], 16), .05, 6), AMBER)
     ws = [(1.75 * math.sin(t), 4.3 + 1.05 * abs(math.cos(t)) ** .6, .35 - .5 * math.cos(t)) for t in np.linspace(-1.45, 1.45, 15)]; v = [p for a in ws for p in ((a[0], 4.3, a[2] - .25), a)]; m.add(Shape(v, [[2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1] for i in range(14)], 60), Paint("ffb878", 1.0, glow=.15)); m.add(tube(ws, .08, 7), CHROME)
     st = torus(.92, .10, 24, 8).rot(x=-58).move(0, 6.35, .72); m.add(st, INK); m.add(tube([(0, 6.3, .66), (0, 4.4, -.2)], .10, 8), CHROME)
-    m.add(loft([ring(2.6, .7, z, y, p=3, n=14) for z, y in ((3.7, 4.2), (4.05, 5.2), (4.25, 6.4), (4.3, 6.9))]), LEATHER)
+    m.add(loft([ring(2.6, .7, z, y, p=3, n=14) for z, y in ((3.7, 4.2), (3.95, 4.8), (4.05, 5.4), (4.08, 5.7))]), LEATHER)
     # back end
     for sx in (-1, 1):
         m.add(cyl(.42, .42, .22, 20, .05).move(1.35 * sx, 3.1, 6.75), RED); m.add(torus(.44, .08, 20, 8).move(1.35 * sx, 3.1, 6.82), CHROME)

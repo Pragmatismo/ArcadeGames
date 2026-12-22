@@ -26,7 +26,9 @@ void sky() {
 	c += sun_lo * exp(-r * 3.0) * 0.42;
 	c += sun_hi * exp(-r * 8.5) * 0.30;
 
-	vec4 t = textureLod(clouds, vec2(u, 1.0 - pow(asin(h) / 1.15, 0.588)), 0.0);
+	vec4 t = textureLod(clouds, vec2(u, 1.0 - pow(min(asin(h), 1.14) / 1.15, 0.588)), 0.0);
+	t.rgb *= 1.0 - smoothstep(0.66, 0.86, h); // clear overhead
+	t.a *= 1.0 - smoothstep(0.84, 0.90, h);
 	float dark = 1.0 - smoothstep(0.05, 0.40, dot(c, vec3(0.34)));
 	c += vec3(0.85, 0.90, 1.0) * t.a * dark * 0.95;
 	c += mix(cloud_lit, sky_low, 0.5) * t.b * 0.34 * (1.0 - 0.5 * smoothstep(0.3, 0.8, h));

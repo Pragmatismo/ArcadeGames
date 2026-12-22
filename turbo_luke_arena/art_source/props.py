@@ -162,13 +162,13 @@ def tower_block(name, steps, crown):
     for w, h in steps: m.add(box(w, h, w * .8, 0).move(0, y + h / 2, 0), D); y += h
     if crown == "spire": m.add(cyl(.05, .004, .22, 6, 0, "y").move(0, y + .11, 0), NPINK)
     if crown == "tank": m.add(cyl(.10, .10, .07, 10, 0, "y").move(.12, y + .075, 0), D); m.add(cyl(.11, .0, .04, 10, 0, "y").move(.12, y + .13, 0), D)
-    if crown == "fin": m.add(box(.03, .16, .5, 0).move(0, y + .08, 0), NEON)
+    if crown == "fin": m.add(box(.40, .05, .34, 0).move(0, y + .025, 0), D); m.add(cyl(.012, .012, .20, 5, 0, "y").move(-.12, y + .15, 0), D); m.add(cyl(.018, .018, .02, 5, 0, "y").move(-.12, y + .25, 0), NPINK)
     return m
 
 def board():
     """a roadside hoarding, 30 by 15. The advert goes on the face"""
     m = Model("board"); n = 1; v = [(-15, 7.5, 0), (15, 7.5, 0), (15, -7.5, 0), (-15, -7.5, 0)]
-    m.add(Shape([(p[0], p[1] + 14, .0) for p in v], [[3, 2, 1, 0]], 5, [[(0, 1), (1, 1), (1, 0), (0, 0)]]), Paint("ffffff", .4, glow=.9))
+    m.add(Shape([(p[0], p[1] + 14, .0) for p in v], [[3, 2, 1, 0]], 5, [[(1, 1), (0, 1), (0, 0), (1, 0)]]), Paint("ffffff", .4, glow=.9))
     m.add(box(31.4, 16.4, .8, .2).move(0, 14, .5), Paint("2b1a56", .7)); 
     for x in (-10, 10): m.add(box(.9, 16, .9, .1).move(x, 2, 1.2), Paint("3a2870", .6))
     P = [(-15.7, 5.8, -.1), (-15.7, 22.2, -.1), (15.7, 22.2, -.1), (15.7, 5.8, -.1), (-15.7, 5.8, -.1)]; m.add(tube(P, .22, 6), NPINK); return m

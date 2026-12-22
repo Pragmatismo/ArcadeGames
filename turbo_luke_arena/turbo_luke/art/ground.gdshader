@@ -12,6 +12,17 @@ uniform float ring_r = 447.0;
 uniform float zigs = 37.0;
 uniform float ditch = 5.0;
 uniform float lip = 1.6;
+uniform float size = 520.0;
+uniform float turn = 0.0;
+uniform float has_ditch = 0.0;
+uniform float has_river = 0.0;
+uniform int berm_n = 0;
+uniform vec4 berms[10]; // x, z, which way it opens, height
+uniform int box_n = 0;
+uniform vec4 boxes[6]; // x, z, half width of the top, height
+uniform int wave_n = 0;
+uniform vec4 waves[4]; // x, z, direction x, direction z
+uniform vec4 wave_size[4]; // half length, half width
 varying vec3 wp;
 varying vec3 wn;
 
@@ -71,19 +82,53 @@ void fragment() {
 	float rr = length(p);
 	float z = abs(fract(atan(p.y, p.x) * zigs) - 0.5) * 14.0;
 	float zd = abs(rr - ring_r - z + 3.5);
-	c = mix(c, zig_c, smoothstep(1.35, 0.95, zd) * 0.88);
-	c += zig_c * exp(-zd * 0.55) * 0.16;
+	c = mix(c, zig_c, (1.0 - smoothstep(0.80, 0.92 + fwidth(rr), zd)) * 0.62);
+	c += zig_c * exp(-zd * 0.55) * 0.13;
 
+	// how far from the middle of the nearest ditch (the same sums as terrain.gd)
+	float an = atan(p.y, p.x);
+	float px = fwidth(rr) + fwidth(p.x) * 0.5;
+	float rd = size * (0.52 + 0.035 * sin(2.0 * an + 1.0 + turn) + 0.015 * sin(5.0 * an + turn));
+	float sd = has_ditch > 0.5 ? abs(rr - rd) : 999.0;
+	if (has_river > 0.5 && rr < rd + 60.0) {
+		sd = min(sd, abs(p.x - size * 0.055 * sin(p.y / size * 7.0 + turn)) * 0.93);
+	}
 	// ditch floors run with turbo coolant
-	float wetd = smoothstep(-ditch * 0.80, -ditch * 0.97, wp.y);
+	float wetd = (1.0 - smoothstep(9.0, 9.0 + px, sd)) * smoothstep(-ditch * 0.55, -ditch * 0.75, wp.y);
+	float shore = (1.0 - smoothstep(0.22, 0.30 + px, abs(sd - 9.0))) * smoothstep(-ditch * 0.55, -ditch * 0.70, wp.y);
 	vec4 flow = texture(grain, p * 0.021 + vec2(TIME * 0.035, TIME * 0.05));
 	vec4 flow2 = texture(grain, p * 0.034 - vec2(TIME * 0.03, TIME * 0.022));
 	float fl = smoothstep(0.42, 0.60, flow.r * 0.5 + flow2.r * 0.5);
 	c = mix(c, mix(water_c * 0.38, water_c * 1.15, fl) + mirror * f * 0.5, wetd * 0.92);
 
+	c = mix(c, vec3(0.75, 1.0, 0.98), shore * 0.85);
+
 	// gold on every lip you can jump from
-	float crest = smoothstep(lip - 0.50, lip - 0.22, wp.y) * (1.0 - smoothstep(lip + 0.05, lip + 0.35, wp.y));
-	c = mix(c, vec3(1.0, 0.80, 0.28), crest * 0.92);
+	float gold = abs(sd - 20.0) + 4.0 * (1.0 - smoothstep(lip * 0.45, lip * 0.75, wp.y));
+	if (wp.y > 1.9) {
+		if (wp.y > 5.0) {
+			for (int i = 0; i < berm_n; i++) {
+				vec2 d = p - berms[i].xy;
+				float off = abs(mod(atan(d.y, d.x) - berms[i].z + 9.4247780, 6.2831853) - 3.1415927);
+				gold = min(gold, abs(length(d) - 42.0) + max(off - 1.55, 0.0) * 40.0);
+			}
+			for (int i = 0; i < box_n; i++) {
+				vec2 d = abs(p - boxes[i].xy);
+				gold = min(gold, abs(max(d.x, d.y) - boxes[i].z) + step(wp.y, boxes[i].w - 0.7) * 9.0);
+			}
+		}
+		for (int i = 0; i < wave_n; i++) {
+			vec2 d = p - waves[i].xy;
+			float al = dot(d, waves[i].zw);
+			float ac = abs(dot(d, vec2(-waves[i].w, waves[i].z)));
+			float span = wave_size[i].x * 0.4;
+			float k = abs(fract(al / span + 0.5) - 0.5) * span;
+			gold = min(gold, k + step(wave_size[i].x, abs(al)) * 9.0 + max(ac - wave_size[i].y + 7.0, 0.0) * 9.0);
+		}
+	}
+	float gw = 0.34;
+	c = mix(c, vec3(1.0, 0.80, 0.28), (1.0 - smoothstep(gw, gw + 0.08 + px * 1.3, gold)) * 0.96);
+	c += vec3(1.0, 0.55, 0.16) * exp(-gold * 1.1) * 0.26;
 
 	ALBEDO = finish(hazed(c, to, 0.85));
 }

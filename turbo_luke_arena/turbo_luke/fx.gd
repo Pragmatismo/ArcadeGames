@@ -101,7 +101,7 @@ func rubble(p: Vector3, v: Vector3, n: int, spread: float) -> void:
 	var tint := Color(look.level.grid).lerp(Color(look.level.sky[0]), 0.45)
 	for i in n:
 		var q := p + Vector3(randf_range(-spread, spread), randf_range(-1.5, 1.5), randf_range(-spread, spread))
-		_chunk(q, v * randf_range(0.45, 1.15) + _rand() * 10.0, randf_range(0.6, 1.5), randf_range(1.0, 1.9), tint.lerp(Color.WHITE, randf() * 0.6), 1.0, maxf(r - p.y + q.y, 0.1))
+		_chunk(q, v * randf_range(0.45, 1.15) + _rand() * 10.0, randf_range(0.4, 1.15), randf_range(1.0, 1.9), tint.lerp(Color.WHITE, randf() * 0.6), 1.0, maxf(r - p.y + q.y, 0.1))
 	for i in n / 2:
 		_put(TWINKLE, p + _rand() * spread, v * 0.5 + _rand() * 9.0, randf_range(0.5, 1.3), randf_range(0.3, 0.8), tint.lerp(Color.WHITE, 0.5), 0.0, 14.0, 1.0)
 	for i in 3:

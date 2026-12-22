@@ -59,15 +59,19 @@ void fragment() {
 		ALBEDO = vec3(1.0, 0.32, 0.06) * g * g * k * 0.95 * f;
 		ALPHA = 0.0;
 	} else {
-		float n = texture(grain, vec2(q.x * 0.16 + who.y * 3.0, q.y * 0.20 - clock * 0.85 + who.y * 5.0)).r;
-		float n2 = texture(grain, vec2(q.x * 0.34 - who.y * 2.0, q.y * 0.42 - clock * 1.5)).g;
-		float shape = (1.0 - abs(q.x) * (0.9 + q.y * 1.6)) * (1.12 - q.y);
-		float d = shape + (n - 0.5) * 1.5 + (n2 - 0.5) * 0.6 - 0.22 - age * 0.45;
-		float a = smoothstep(0.0, 0.16, d) * smoothstep(0.0, 0.06, q.y + 0.02);
-		float heat = clamp(d * 1.25 * (0.55 + 0.6 * k) + (0.35 - q.y * 0.35), 0.0, 1.0);
-		vec3 c = mix(vec3(0.80, 0.06, 0.22), vec3(1.0, 0.36, 0.05), smoothstep(0.08, 0.36, heat));
-		c = mix(c, vec3(1.0, 0.80, 0.24), smoothstep(0.34, 0.62, heat));
-		c = mix(c, vec3(1.0, 0.98, 0.80), smoothstep(0.62, 0.95, heat));
+		// a tongue: wide and round at the foot, licking up to a wavering point
+		vec2 w = vec2(q.x, q.y);
+		float n = texture(grain, vec2(w.x * 0.10 + who.y * 3.0, w.y * 0.13 - clock * 0.62 + who.y * 5.0)).b - 0.5;
+		float n2 = texture(grain, vec2(w.x * 0.22 - who.y * 2.0, w.y * 0.24 - clock * 1.05 + who.y)).b - 0.5;
+		float lick = n * 1.5 + n2 * 0.8;
+		float x = abs(w.x + lick * 0.75 * w.y);
+		float girth = sqrt(max(1.0 - w.y, 0.0)) * smoothstep(-0.10, 0.16, w.y) * (0.86 - age * 0.25);
+		float d = girth - x + lick * 0.30 * w.y - 0.05;
+		float a = smoothstep(0.0, 0.26, d) * smoothstep(0.0, 0.12, w.y);
+		float heat = clamp(d * 1.05 + (0.42 - w.y * 0.50) * (0.5 + 0.5 * k), 0.0, 1.0);
+		vec3 c = mix(vec3(0.80, 0.06, 0.22), vec3(1.0, 0.36, 0.05), smoothstep(0.10, 0.34, heat));
+		c = mix(c, vec3(1.0, 0.80, 0.24), smoothstep(0.34, 0.66, heat));
+		c = mix(c, vec3(1.0, 0.98, 0.80), smoothstep(0.70, 1.0, heat));
 		a *= near_fade * min(k * 3.0, 1.0);
 		ALBEDO = c * a;
 		ALPHA = a * 0.35;

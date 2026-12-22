@@ -33,23 +33,23 @@ void fragment() {
 	float joint = smoothstep(0.455 - px, 0.455 + px, edge);
 	float detail = 1.0 - smoothstep(0.12, 0.45, px);
 	// each brick is a little pillow with ripples pressed into it
-	vec2 lean = sign(f) * pow(abs(f) * 2.0, vec2(5.0)) * 0.9 + f * 0.35 * sin(length(f) * 26.0);
+	vec2 lean = sign(f) * pow(abs(f) * 2.0, vec2(5.0)) * 0.9 + f * 0.5;
 	vec3 t = normalize(cross(vec3(0.0, 1.0, 0.001), wn));
 	vec3 n = normalize(wn + (t * lean.x + vec3(0.0, 1.0, 0.0) * lean.y) * 0.75 * detail);
 	float up = clamp(op.y / high, 0.0, 1.0);
 	vec3 low = vec3(0.86, 0.10, 0.52);
 	vec3 top = vec3(1.0, 0.56, 0.24);
 	vec3 glow = mix(low, top, up);
-	float b = 0.55 + 0.45 * hash(id + rnd * 71.0);
+	float b = 0.80 + 0.32 * hash(id + rnd * 71.0);
 	b *= 0.92 + 0.08 * sin(TIME * 2.0 + rnd * 40.0 + id.x);
-	float ring = 0.80 + 0.20 * cos(length(f) * 24.0) * detail;
-	vec3 c = glow * b * ring * (1.05 - 0.55 * dot(f, f) * 2.0);
+	float ring = 0.96 + 0.10 * cos(length(f) * 13.0) * detail;
+	vec3 c = glow * b * ring * (1.18 - dot(f, f) * 1.1);
 	vec3 r = reflect(-v, n);
 	r.y = abs(r.y);
 	float fr = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.0);
 	c = mix(c, sky_soft(r), 0.16 + fr * 0.45);
 	c += sun_hi * pow(max(dot(r, SUN), 0.0), 40.0) * 0.9 + vec3(1.0) * smoothstep(0.80, 0.95, r.y) * 0.18 * detail;
-	c = mix(c, vec3(0.20, 0.05, 0.22) + glow * 0.18, joint * 0.85 * detail);
+	c = mix(c, vec3(0.30, 0.05, 0.28) + glow * 0.22, joint * 0.8 * detail);
 	// a lit rail along the top
 	float rail = smoothstep(high - 0.34, high - 0.28, op.y);
 	c = mix(c, vec3(1.0, 0.80, 0.42), rail);

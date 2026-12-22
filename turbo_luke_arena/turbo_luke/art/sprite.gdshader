@@ -116,7 +116,7 @@ void fragment() {
 		float g = max(1.0 - abs(q.x), 0.0) * max(1.0 - q.y * q.y, 0.0);
 		c = mix(tint.rgb, vec3(1.0), g * 0.75) * g * tint.a * (1.0 - age * age);
 	} else if (kind < 4.5) {
-		float g = smoothstep(0.62, 0.93, r) * (1.0 - smoothstep(0.93, 1.0, r));
+		float g = smoothstep(0.84, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r));
 		c = tint.rgb * g * tint.a * (1.0 - age) * (1.0 - age);
 	} else if (kind < 5.5) {
 		float g = max(1.0 - r, 0.0);

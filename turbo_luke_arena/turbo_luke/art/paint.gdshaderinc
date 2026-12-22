@@ -29,6 +29,39 @@ vec2 turn(vec2 p, float a) {
 	return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
 }
 
+#ifdef MANY
+float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+// What's on the stacked-up televisions: bars, snow, zigzags, a test card or a sunset.
+vec3 telly(vec2 uv, float set) {
+	float t = TIME + set * 13.7;
+	float show = floor(speck(vec2(set, floor(t * 0.22))) * 5.0);
+	vec3 c;
+	if (show < 1.0) {
+		float b = floor(uv.x * 6.0);
+		c = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + b * 1.05);
+	} else if (show < 2.0) {
+		c = vec3(0.35 + 0.55 * speck(floor(uv * vec2(38.0, 28.0)) + floor(t * 18.0))) * vec3(0.85, 0.95, 1.0);
+	} else if (show < 3.0) {
+		float z = fract(uv.y * 3.0 + abs(fract(uv.x * 3.0) - 0.5) * 1.1 - t * 0.8);
+		c = mix(vec3(0.16, 0.05, 0.30), z < 0.66 ? vec3(1.0, 0.18, 0.55) : vec3(0.20, 0.95, 0.88), step(0.33, z));
+	} else if (show < 4.0) {
+		float r = length((uv - 0.5) * vec2(1.3, 1.0));
+		c = mix(vec3(0.13, 0.30, 0.60), vec3(1.0, 0.92, 0.75), step(0.40, r) * step(r, 0.46) + step(r, 0.12));
+		c = mix(c, vec3(1.0, 0.75, 0.2), step(abs(uv.y - 0.5), 0.05) * step(r, 0.40));
+	} else {
+		float r = length((uv - vec2(0.5, 0.52)) * vec2(1.25, 1.0));
+		c = mix(vec3(1.0, 0.40, 0.55), vec3(0.25, 0.08, 0.45), uv.y < 0.6 ? 1.0 - uv.y * 1.4 : 1.0);
+		c = mix(c, vec3(1.0, 0.85, 0.40), step(r, 0.28) * step(uv.y, 0.62));
+		float g = step(0.86, fract((uv.x - 0.5) / max(uv.y - 0.58, 0.02) * 0.9)) + step(0.80, fract(0.35 / max(uv.y - 0.58, 0.02) + t * 1.5));
+		c = mix(c, vec3(1.0, 0.25, 0.65), min(g, 1.0) * step(0.62, uv.y));
+	}
+	c *= 0.86 + 0.14 * sin(uv.y * 120.0);
+	vec2 e = abs(uv - 0.5) * 2.0;
+	return c * (1.0 - 0.55 * pow(max(e.x, e.y), 6.0)) * 1.12;
+}
+#endif
+
 void vertex() {
 #ifdef MANY
 	hue = INSTANCE_CUSTOM;
@@ -65,7 +98,7 @@ void fragment() {
 	vec3 alb = COLOR.rgb;
 	float part = floor(UV2.x * 0.25 + 0.01);
 	float gloss = UV2.x - part * 4.0;
-	if (part < 0.5 && UV.x + UV.y > 0.0001) {
+	if (part < 0.5 && UV.x + UV.y > 0.0001 && UV2.y <= 2.0) {
 		vec4 dc = texture(decals, UV);
 		alb = mix(alb, dc.rgb, dc.a);
 		gloss = mix(gloss, 0.6, dc.a);
@@ -86,7 +119,11 @@ void fragment() {
 		hot = mix(hot, vec3(1.0), smoothstep(0.85, 1.1, k));
 		c = mix(c, hot * (0.70 + 0.38 * clamp(dot(n, v), 0.0, 1.0)), smoothstep(0.02, 0.45, k) * 0.92);
 	} else {
-#ifndef MANY
+#ifdef MANY
+		float set = floor(UV.x);
+		vec3 r = reflect(-v, n);
+		c = telly(vec2(UV.x - set, UV.y), set + floor(hue.r * 60.0)) + vec3(1.0) * smoothstep(0.86, 0.96, r.y) * 0.25;
+#else
 		c = mix(mix(c, alb * 1.25 + 0.05, e - 2.0), flash_c.rgb * 1.3, own.y);
 #endif
 	}

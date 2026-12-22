@@ -212,6 +212,29 @@ func is_flat(p: Vector3, r: float) -> bool:
 
 # ---------------------------------------------------------------- mesh
 
+var snapped_p := Vector3.ZERO
+
+## Slides a point of the mesh onto the nearest edge of a ditch, so lips are crisp lines instead of saw teeth.
+func _snap(p: Vector3) -> void:
+	snapped_p = p
+	var r := sqrt(p.x * p.x + p.z * p.z)
+	var a := atan2(p.z, p.x)
+	var rd := ditch_r(a) if spec.ditch else size * 0.52
+	var s := 999.0
+	var way := Vector3.ZERO
+	if spec.ditch and r > 1.0:
+		s = absf(r - rd)
+		way = Vector3(p.x / r, 0, p.z / r) * signf(r - rd)
+	if spec.river and r < rd + (0.0 if spec.ditch else 60.0):
+		var d := p.x - river_x(p.z)
+		if absf(d) * 0.93 < s:
+			s = absf(d) * 0.93
+			way = Vector3(signf(d) / 0.93, 0, 0)
+	for c in [CREST, FLOOR]:
+		if absf(s - c) < 1.55:
+			snapped_p = p + way * (c - s)
+			return
+
 ## Heavy part, safe to run on a worker thread during the tunnel dash.
 func make_arrays() -> void:
 	var cell := 3.2
@@ -231,7 +254,11 @@ func make_arrays() -> void:
 			var on := r < size * 0.93 or r < edge(atan2(p.z, p.x)) + 4.0
 			keep[i] = 1 if on else 0
 			var y := 0.0
+			var x0 := p.x
 			if on:
+				if spec.ditch or spec.river:
+					_snap(p)
+					p = snapped_p
 				y = h(p)
 				# the parks have their own crisp meshes, so this one ducks underneath them
 				for f in parks:
@@ -242,6 +269,8 @@ func make_arrays() -> void:
 						if over > 0.0 and tall > 0.5 and over < tall + f.skirt:
 							y = minf(y, -0.7)
 			v[i] = Vector3(p.x, y, p.z)
+			p.x = x0
+			p.z = z * cell - half
 			i += 1
 	# smooth shading: the slope at each point, from its neighbours
 	var w := n + 1

@@ -74,8 +74,8 @@ const LEVELS := [
 		"parks": [{"kind": "bowl", "at": [0, 0], "r": 105, "v": 20, "skirt": 52, "mouths": [0, 90, 180, 270]}],
 		"waves": [], "boxes": [{"at": [235, 235], "top": 11, "side": 19, "h": 7}, {"at": [-235, 235], "top": 11, "side": 19, "h": 7}, {"at": [235, -235], "top": 11, "side": 19, "h": 7}, {"at": [-235, -235], "top": 11, "side": 19, "h": 7}],
 		"stuff": {"ramps": 8, "posts": 30, "rocks": 0, "walls": 10, "towers": 34, "bars": 0, "drums": 18},
-		"sky": ["ffb52e", "c22a12", "240408"], "sun": ["fff0b0", "ff5a1f"], "haze": "8a2010", "cloud": ["ffb46a", "3c0a10"], "shade": "5c1a3c",
-		"ground": ["140506", "3a120c"], "grid": "ff7a1f", "zig": "ffe08a", "wall": ["3a0d0a", "bf3c1a"],
+		"sky": ["ffb03c", "d8302a", "2a0a26"], "sun": ["fff0b0", "ff5a1f"], "haze": "8a1f38", "cloud": ["ffc07a", "5a1030"], "shade": "4a2a7c",
+		"ground": ["0d0718", "2c1234"], "grid": "ff6a1f", "zig": "ffe08a", "wall": ["340d22", "c23a2a"],
 	},
 ]
 

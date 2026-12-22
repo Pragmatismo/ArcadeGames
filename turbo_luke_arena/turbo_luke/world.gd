@@ -453,7 +453,22 @@ func _ground() -> void:
 	var m: ShaderMaterial = look.mat("ground", {
 		"ring_r": ter.size * 0.86, "zigs": roundf(ter.size * 0.86 / 12.0),
 		"ditch": maxf(ter.depth, 0.5), "lip": ter.lip,
-		"low_c": col("ground", 0), "high_c": col("ground", 1), "water_c": col("grid", 0).lerp(Vector3(0.1, 0.8, 0.85), 0.75)})
+		"low_c": col("ground", 0), "high_c": col("ground", 1), "water_c": col("grid", 0).lerp(Vector3(0.1, 0.8, 0.85), 0.75),
+		"size": ter.size, "turn": ter.turn, "has_ditch": float(spec.ditch), "has_river": float(spec.river)})
+	# where to paint gold on banks, boxes and rollers
+	var bm := PackedVector4Array()
+	for b in ter.berms:
+		bm.append(Vector4(b.c.x, b.c.z, b.a, b.h))
+	var bx := PackedVector4Array()
+	for b in ter.boxes:
+		bx.append(Vector4(b.c.x, b.c.z, b.top, b.h))
+	var wa := PackedVector4Array()
+	var ws := PackedVector4Array()
+	for w in ter.waves:
+		wa.append(Vector4(w.c.x, w.c.z, w.dir.x, w.dir.z))
+		ws.append(Vector4(w.half, w.w, 0, 0))
+	for set_ in [["berm_n", bm.size()], ["berms", bm], ["box_n", bx.size()], ["boxes", bx], ["wave_n", wa.size()], ["waves", wa], ["wave_size", ws]]:
+		m.set_shader_parameter(set_[0], set_[1])
 	if ter.arrays.is_empty():
 		ter.make_arrays()
 	for a in ter.arrays:
