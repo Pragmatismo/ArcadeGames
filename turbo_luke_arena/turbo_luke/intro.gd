@@ -32,7 +32,7 @@ const LINES := [
 ]
 ## Mouth shapes, 24 a second: 0 shut, 1 half, 2 open. Printed by soundtrack.py from the voices themselves.
 const SPEECH := [
-	"002221122211000000002220000000000000000110000221110011122221111022200000",
+	"002221122211000000022200000000000001110000022211100111222111122200000",
 	"02221122211200111000000000000000000001122001110000001110011000001100000",
 	"00000002221111001112210022110000",
 ]
@@ -381,10 +381,11 @@ func _wipe(w: float, h: float) -> void:
 		var u: float = (t - CUTS[i] + (0.14 if i > 0 else 0.0)) / 0.36
 		if u <= 0.0 or u >= 1.0:
 			continue
-		var x := lerpf(-w * 0.75, w * 1.35, u)
+		var x := lerpf(-w * 0.62, w * 1.45, u)
 		for k in 3:
-			var o := x - k * 190.0
-			draw_colored_polygon(PackedVector2Array([Vector2(o + 260, 0), Vector2(o + 260 + w * 0.42, 0), Vector2(o + w * 0.42 - 60, h), Vector2(o - 60, h)]), [K.TEAL, K.PINK, INK][k])
+			var o := x - k * 170.0
+			var wide: float = w * [0.30, 0.30, 0.16][k]
+			draw_colored_polygon(PackedVector2Array([Vector2(o + 260, 0), Vector2(o + 260 + wide, 0), Vector2(o + wide - 60, h), Vector2(o - 60, h)]), [K.TEAL, K.PINK, INK][k])
 
 func _line() -> int:
 	for i in LINES.size():

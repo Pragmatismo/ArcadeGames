@@ -7,7 +7,7 @@ github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 (put them in t
 import os
 import numpy as np, soundfile as sf
 HERE = os.path.dirname(os.path.abspath(__file__)); K = os.environ.get("KOKORO", "/root/voice")
-LINES = {"stella_1": ("af_bella", 1.10, "Turbo Luke, come in! The Backfires have us surrounded!"),
+LINES = {"stella_1": ("af_bella", 1.16, "Turbo Luke, come in! The Backfires have us surrounded!"),
          "stella_2": ("af_bella", 1.10, "You're our only hope. Break that blockade, and save the day!"),
          "luke_1": ("am_fenrir", 1.0, "Keep the line open, Stella.")}
 if __name__ == "__main__":

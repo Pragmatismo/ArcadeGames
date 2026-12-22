@@ -132,8 +132,8 @@ def main():
     def under(x): return x * (1 - slow) + filt(x, "low", 750) * slow * 1.15  # the world goes under water while he hangs there
     ir = noise(2.6, True) * np.exp(-T(2.6) * 2.7)[:, None]; ir = filt(filt(ir, "low", 6500), "high", 260); ir[:int(.018 * SR)] = 0; ir /= np.sqrt((ir ** 2).sum(0)); echo = lambda x, d, g, n=4: sum(np.roll(np.pad(x, ((0, 0), (0, 0))), int(d * SR) * (i + 1), axis=0) * (np.arange(N) >= int(d * SR) * (i + 1))[:, None] * g ** (i + 1) * np.array([1, .6] if i % 2 else [.6, 1]) for i in range(n))
     arp_ = under(arp.a) * pump; arp_ = arp_ + echo(arp_, B * .75, .42); lead_ = lead.a + echo(lead.a, B * .75, .34); send = lead_ * .34 + pad.a * .16 + arp_ * .22 + drums.a * .13 + fx.a * .05 + talk.a * .035; room = np.stack([fftconvolve(send[:, c], ir[:, c])[:N] for c in (0, 1)], 1)
-    gave = 1 - .52 * duck; music = (pad.a * pump * 1.15 + under(bass.a) * pump * .66 + arp_ * .76 + lead_ * .74 + room * .80) * gave + drums.a * .60 * (1 - .42 * duck)
-    m = music * 1.0 + fx.a * .62 * (1 - .35 * duck) + talk.a * 1.12; m = filt(m, "high", 28); m = np.tanh(m * 1.05 * .82) / .92; m[-int(1.2 * SR):] *= np.linspace(1, 0, int(1.2 * SR))[:, None] ** 1.5; m *= .89 / np.abs(m).max()
+    gave = 1 - .64 * duck; music = (pad.a * pump * 1.15 + under(bass.a) * pump * .66 + arp_ * .76 + lead_ * .74 + room * .80) * gave + drums.a * .60 * (1 - .62 * duck)
+    m = music * 1.0 + fx.a * .62 * (1 - .50 * duck) + talk.a * 1.22; m = filt(m, "high", 28); m = np.tanh(m * 1.05 * .82) / .92; m[-int(1.2 * SR):] *= np.linspace(1, 0, int(1.2 * SR))[:, None] ** 1.5; m *= .89 / np.abs(m).max()
     sf.write("/tmp/intro.wav", m, SR, subtype="PCM_16"); os.makedirs(os.path.dirname(OUT), exist_ok=True)
     if os.system(f"ffmpeg -loglevel error -y -i /tmp/intro.wav -c:a libvorbis -q:a 6 '{OUT}'"): sys.exit("ffmpeg failed")
     rms = lambda a, b: 20 * np.log10(np.sqrt((m[int(a * SR):int(b * SR)] ** 2).mean()) + 1e-9); names = ["her 1", "her 2", "goggles", "chase", "leap", "title"]; ed = CUTS + [END, LONG]
