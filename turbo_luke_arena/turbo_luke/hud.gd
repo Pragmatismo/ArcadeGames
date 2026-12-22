@@ -181,8 +181,8 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var p = g.player
-	if g.state == "title":
-		return # the title has its own picture: see intro.gd
+	if g.state in ["title", "intro"]:
+		return # these have their own pictures: see intro.gd
 	if g.state == "play" and g.views.glance > 0.0:
 		text(g.views.caption, Vector2(w * 0.5, h * 0.93 + 44), 72, K.GOLD, 1)
 		return # nothing else on screen while he looks back

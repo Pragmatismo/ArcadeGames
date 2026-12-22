@@ -22,6 +22,7 @@ const Hud = preload("hud.gd")
 const Menu = preload("menu.gd")
 const Controls = preload("controls.gd")
 const Views = preload("views.gd")
+const Intro = preload("intro.gd")
 const BEST_PATH := "user://turbo_luke_best.txt"
 
 var world: Node3D
@@ -31,6 +32,7 @@ var sfx: Node
 var hud: Control
 var menu: Control
 var views: Control
+var intro: Control
 var cam := Camera3D.new()
 var raiders: Array = []
 var rockets: Array = []
@@ -42,7 +44,7 @@ var cam_duel := 0.0 # eases to 1 while Luke is wrestling a raider
 var cam_side := Vector3.ZERO
 var cam_over := 0.0 # eases to 1 when a raider is blocking the view
 
-var state := "title" # title, play, dead
+var state := "title" # intro, title, play, dead
 var phase := "zone" # zone, open, dash
 var paused := false
 var time := 0.0
@@ -125,14 +127,17 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.g = self
 	layer.add_child(hud)
+	intro = Intro.new()
+	intro.g = self
+	layer.add_child(intro)
 	menu = Menu.new()
 	menu.g = self
 	layer.add_child(menu)
 	if FileAccess.file_exists(BEST_PATH):
 		best = int(FileAccess.get_file_as_string(BEST_PATH))
 	new_game()
-	state = "title"
 	apply_style()
+	intro.start()
 
 func _actions() -> void:
 	var list := {
@@ -343,7 +348,7 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("tl_restart"):
 		paused = false
 		new_game()
-	if state == "title" or (state == "dead" and slow_t <= 0.0):
+	if (state == "title" and intro.ready_to_go()) or (state == "dead" and slow_t <= 0.0):
 		if Input.is_action_just_pressed("tl_grapple") or (Controls.uses_mouse() and not menu.visible and Input.is_action_just_pressed("tl_click_l")):
 			paused = false
 			new_game(zone if state == "dead" else 1) # carry on from the level you reached
@@ -357,7 +362,8 @@ func _process(dt: float) -> void:
 	_mouse_aim()
 	sfx.hum(player.speed(), player.turbo_on, state == "play" and player.cutout <= 0.0 and not stopped, player.strain if player.has_raider() else 0.0)
 	if not stopped:
-		advance(minf(dt, 0.1) * views.time_scale(), Controls.read(self))
+		advance(minf(dt, 0.1) * views.time_scale() * intro.time_scale(), Controls.read(self))
+	intro.tick(dt)
 	_camera(dt, stopped)
 	views.record()
 	hud.queue_redraw()
@@ -467,7 +473,7 @@ func _step(dt: float, inp: Dictionary) -> void:
 	flash = maxf(0.0, flash - dt * 2.0)
 	world.tick(dt, time)
 	fx.tick(dt)
-	if state == "title":
+	if state in ["title", "intro"]:
 		return
 	if state == "play":
 		player.tick(dt, inp)
@@ -960,13 +966,17 @@ func _enter_boss() -> void:
 
 func _camera(dt: float, stopped: bool) -> void:
 	var p: Vector3 = player.pos
-	if state == "title":
-		var a := time * 0.22 + 2.4
-		cam.position = p + Vector3(cos(a) * 7.5, 2.6, sin(a) * 7.5)
-		cam.look_at(p + Vector3.UP * 1.5)
-		cam.fov = 60
-		cam.h_offset = -3.4 # leaves room for the controls list
+	if state in ["title", "intro"]:
+		if state == "title":
+			intro.title_camera(cam)
+		else:
+			intro.camera(cam, dt)
+		shake_amt = maxf(0.0, shake_amt - dt * 2.4)
+		flames.draw()
+		glints.draw()
+		player.scarf.draw(cam.position, player.heat / 100.0, time)
 		return
+	cam.v_offset = 0.0
 	cam.h_offset = 0.0
 	if views.look_back(cam):
 		flames.draw()

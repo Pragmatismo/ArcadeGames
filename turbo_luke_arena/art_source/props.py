@@ -173,8 +173,21 @@ def board():
     for x in (-10, 10): m.add(box(.9, 16, .9, .1).move(x, 2, 1.2), Paint("3a2870", .6))
     P = [(-15.7, 5.8, -.1), (-15.7, 22.2, -.1), (15.7, 22.2, -.1), (15.7, 5.8, -.1), (-15.7, 5.8, -.1)]; m.add(tube(P, .22, 6), NPINK); return m
 
+def blockade():
+    """eight metres of The Backfires' wall, for the opening scene: scrap plate, spikes and bad manners"""
+    m = Model("blockade"); D = Paint("4a3560", .7); rng = np.random.default_rng(5)
+    for i, (x, w, h, c) in enumerate(((-3.0, 2.1, 6.2, "5a3a6e"), (-1.05, 1.9, 6.8, "7a2f4a"), (1.0, 2.1, 6.4, "4a3c78"), (3.05, 2.0, 6.9, "8a3a3a"))): m.add(box(w, h, .55, .07, 1).rot(z=rng.uniform(-1.4, 1.4)).move(x, h / 2, rng.uniform(-.08, .08)), Paint(c, .7))
+    for y in (1.0, 5.2): m.add(box(8.1, .42, .85, .06, 1).move(0, y, 0), IRON)
+    for z in (-.44, .44): d = decal("hazard", 8.0, .95).rot(y=90 if z < 0 else -90); d.v[:, 2] = z; m.add(d.move(0, 3.0, 0), Paint("ff7a1f", .5))
+    m.add(box(8.05, 1.05, .80, .05, 1).move(0, 3.0, 0), INK)
+    for z in (-.36, .36): d = decal("gang", 1.9, 1.9).rot(y=90 if z < 0 else -90); d.v[:, 2] = z * 1.24; m.add(d.move(0, 4.2 if z > 0 else 4.2, 0), Paint("7a2f4a", .7))
+    for i in range(9): m.add(cyl(.17, .01, 1.2, 7, 0, "y").rot(z=rng.uniform(-9, 9)).move(-3.7 + i * .92, 7.15 + .25 * (i % 2), 0), STEEL)
+    for x in (-3.8, 0, 3.8): m.add(box(.35, 6.6, 1.1, .05, 1).move(x, 3.3, 0), D); m.add(ball(.24, 10, 7).move(x, 6.75, -.5), Paint("ff3b30", .5, glow=1.0))
+    for i in range(10): m.add(ball(.08, 6, 4).move(-3.6 + (i % 5) * 1.8, 1.0 if i < 5 else 5.2, .46), STEEL); m.add(ball(.08, 6, 4).move(-3.6 + (i % 5) * 1.8, 1.0 if i < 5 else 5.2, -.46), STEEL)
+    return m
+
 if __name__ == "__main__":
-    solid = [post(), rock("rock_a", 3), rock("rock_b", 8), rock("rock_c", 21), ramp("ramp_s", 15, 7, 3.8), ramp("ramp_l", 27, 10, 7.5), hurdle(), drums(), mine(), tower()]
+    solid = [post(), rock("rock_a", 3), rock("rock_b", 8), rock("rock_c", 21), ramp("ramp_s", 15, 7, 3.8), ramp("ramp_l", 27, 10, 7.5), hurdle(), drums(), mine(), tower(), blockade()]
     res = [m.build(ao=24, reach=2.0) for m in solid] + [m.build(ao=0) for m in (crystal(), arch(), arrow(), beam())] + [gate().build(ao=16, reach=3.0), rocket("rocket", False).build(ao=16, floor=None), rocket("missile", True).build(ao=0)]
     res += [m.build(ao=0) for m in (tower_block("block_a", [(1, .72), (.82, .18), (.6, .10)], "spire"), tower_block("block_b", [(1, 1)], "tank"), tower_block("block_c", [(1, .55), (.72, .45)], "fin"), board())]
     write_glb(OUT, res)

@@ -197,7 +197,7 @@ def charlie(mouth, blink):
 
 SIZE = dict(stella=(1000, 1160), luke=(1240, 1080), gemma=(900, 1040), charlie=(900, 1040))
 if __name__ == "__main__":
-    who = sys.argv[1]; test = "test" in sys.argv; frames = dict(rest=(0, 0), mid=(.38, 0), open=(.80, 0), blink=(0, 1.0)); only = [a for a in sys.argv[2:] if a in frames] or (["rest"] if test else list(frames)); W, H = SIZE[who]; k = .5 if test else 1.0
+    who = sys.argv[1]; test = "test" in sys.argv; frames = dict(rest=(0, 0), mid=(.38, 0), open=(.80, 0), blink=(0, 1.0)); frames.update(down=(.0, 0, "down")) if who == "luke" else None; only = [a for a in sys.argv[2:] if a in frames] or (["rest"] if test else list(frames)); W, H = SIZE[who]; k = .5 if test else 1.0
     NH, NF = (9000, 26000) if test else (19000, 60000); os.makedirs(RAW, exist_ok=True)
     for fr in only:
         t = time.time(); s = reset(int(W * k), int(H * k), 28 if test else 72); shot = globals()[who](*frames[fr]); camera(shot["cam"], shot["look"], shot["fov"])

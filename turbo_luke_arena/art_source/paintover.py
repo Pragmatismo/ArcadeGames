@@ -32,7 +32,7 @@ def paint(im, scale=1.0, outline=.55):
 
 if __name__ == "__main__":
     who = sys.argv[1]; os.makedirs(OUT, exist_ok=True); rest = load(f"{RAW}/{who}_rest.png"); s = rest.shape[0] / 1100
-    for fr in ("rest", "mid", "open", "blink"):
+    for fr in ("rest", "mid", "open", "blink", "down"):
         f = f"{RAW}/{who}_{fr}.png"
         if not os.path.exists(f): continue
         im = rest.copy()
