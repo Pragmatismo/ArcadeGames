@@ -19,8 +19,10 @@ Gamepad: left stick steers, triggers are turbo and slide. Classic and Quick Scar
 
 A thrown scarf catches the first thing it brushes past, and picks up crystals. It works in the air too: grab a post off the vert ramp to haul Luke back in, or take a raider up with you.
 
+In the air above a bowl or half-pipe, jump again to go out over the top instead of dropping back in.
+
 ## Action views
-F4 swaps between them: Off, Action cam (pop-up, top left), Rear mirror (along the bottom), Look back (slow-motion shot of Luke with the crash behind him, for pile-ups and nothing smaller), Comic panels (freeze frames down the left).
+F4 swaps between them: Off, Action cam (slow-motion replay, top left; speed, distance and width are sliders), Rear mirror (along the bottom), Look back (slow-motion shot of Luke with the crash behind him, for pile-ups and nothing smaller), Comic panels (freeze frames down the left).
 
 ## The core idea
 Luke isn't stronger than the pack, he outclasses it. In range of the bats he lasts seconds. So he zooms past, whips round a pole, hooks one raider, drags it away from its mates and burns it while they wrestle side by side.
@@ -39,10 +41,38 @@ Luke isn't stronger than the pack, he outclasses it. In range of the bats he las
 - They take 100 heat or 100 crash damage. Crashes hurt far more when they are grabbed, thrown or burning.
 - A grabbed raider blocks rockets.
 
+| Kind | From level | What they're like |
+|---|---|---|
+| Bruiser | 1 | Bats and bars. The backbone of the pack |
+| Rocketeer | 1 | One big rocket at a time |
+| Skimmer | 2 | Fast, light, darts in from far off. Tips over easily |
+| Big Bertha | 3 | Huge hammer, slow to turn, very hard to tip. Takes two rockets to finish |
+| Hornet | 4 | Streams of six small missiles. One good whip can send a whole stream back |
+| Mine layer | 4 | Races ahead and drops mines, which hurt raiders too |
+
+To add a kind, add a line to `KINDS` in `raider.gd` and put it in a level's `foes`.
+
+## Levels
+All in `levels.gd`: shape, colours, clutter, who turns up, what's said over the radio.
+
+1. **Rustbowl Flats**: a big bowl in the middle, ditches, rollers.
+2. **The Drains**: twin half-pipes and a river. Skimmers arrive.
+3. **Scrapheap Skatepark**: five bowls and two half-pipes. Big Berthas arrive.
+4. **Missile Row**: walls and towers everywhere. Hornets and mine layers arrive.
+5. **Charlie's Pit**: the boss.
+
+After Charlie it goes round again, faster and with bigger packs. Dying carries on from the same level with the score back at zero.
+
+## Carburetor Charlie
+- Can't be tipped. Everything adds heat instead: burning him, whipping his missiles back, bowling his crew into him, and tricking him into charging a tower or the edge ramp.
+- A red line on the ground shows where he is about to charge. His side pipes belch fire if you sit beside him too long.
+- At full heat he boils over for a few seconds. Hook him and haul to rip a carburettor off. Three and he's finished.
+- He gets faster and fires longer streams with each one he loses. Sliders are under CHARLIE.
+
 ## Decided
 - Set in Luke's golden era, before he is knighted: goggles, scarf, chequers, jetbike.
 - He carries turbo crystals to besieged outposts. "You're our only hope!"
-- Battle zone (rough ring), then tunnel dash, then the next zone. Every third zone: a boss and an outpost saved.
+- Battle zone (rough ring), then tunnel dash, then the next zone. Every fifth zone: a boss and an outpost saved.
 - Rivals are The Backfires: hot leather and grease, led by Gasoline Gemma, with Carburetor Charlie as first boss.
 - Art: Petty-style airbrushed pin-ups for title, intros and nose art. Neon zigzags and jet flame for the track.
 - Single player first. Head-to-head maybe later.
@@ -51,7 +81,7 @@ Luke isn't stronger than the pack, he outclasses it. In range of the bats he las
 Large zone with a vert ramp all the way round, drainage ditches, curved banks, big jumps, breakable walls and scrap towers. Tunnel dash with four slingshot corners, heat, all scarf moves, flame trail, raider pack with Bruisers and Rocketeers, ramps, barricades, fuel drums, crystals, scoring, combos, tuning menu.
 
 ## Not built yet
-Trappers, bosses, outposts, intro scene, leaderboard with initials, real art, music and proper sound.
+Gasoline Gemma as a boss, outposts, intro scene, leaderboard with initials, real art, music and proper sound.
 
 ## The arena
 - About 1 km across. `Arena size` and `Ditch depth` in F2 change it (press Rebuild arena).
@@ -61,10 +91,11 @@ Trappers, bosses, outposts, intro scene, leaderboard with initials, real art, mu
 - The layout shifts from zone to zone.
 
 ## Questions to answer by playing
-1. Which control style feels best? Is there a bit of another style worth stealing?
-2. Which view shows the carnage best without getting in the way?
-3. Do raiders go over too easily, or not easily enough? See `Pull off balance`.
-4. Are pile-ups the right size? See `Mates per tumble` and `Longest chain`.
+1. Is the crash cam slow and wide enough now?
+2. Do the bowls and half-pipes keep the speed up, or get in the way?
+3. Does each new kind of raider change how you play?
+4. Charlie: is it clear what to do, and is he the right length and difficulty?
+5. Do the levels ramp up too fast, or not enough? See `Speed-up per level`.
 
 ## Files
 | File | What it does |
@@ -72,8 +103,10 @@ Trappers, bosses, outposts, intro scene, leaderboard with initials, real art, mu
 | `tuning.gd` | Every slider and its default. Add a line, get a slider |
 | `player.gd` | Handling, heat and scarf moves |
 | `raider.gd`, `pack.gd`, `rocket.gd` | Raiders, their formation, rockets |
+| `boss.gd` | Carburetor Charlie |
 | `flames.gd` | Fire trail |
-| `terrain.gd` | Shape of the ground: ditches, rim, banks |
+| `levels.gd` | Every level's layout, colours and line-up |
+| `terrain.gd` | Shape of the ground: ditches, banks, bowls, half-pipes |
 | `world.gd` | Vert ramp, obstacles, tunnel and collisions |
 | `main.gd` | Game flow, contacts, scoring, camera |
 | `controls.gd` | The four control styles |

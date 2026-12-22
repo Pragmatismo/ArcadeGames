@@ -59,11 +59,14 @@ func _ready() -> void:
 				r.queue_free()
 			g.raiders.clear()
 			g.packs.clear()
+			g.boss = null
 			g.rockets.clear()
 			g.player.let_go(false)))
 	tog.add_child(_check("Can't lose", false, func(on): g.invincible = on))
 	tog.add_child(_button("Open tunnel now", func(): g.open_tunnel()))
-	tog.add_child(_button("Rebuild arena", func(): g.new_game()))
+	tog.add_child(_button("Rebuild arena", func(): g.new_game(g.zone)))
+	tog.add_child(_button("Next level", func(): g.skip_to(g.zone + 1)))
+	tog.add_child(_button("Fight Charlie", func(): g.skip_to(5)))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -161,7 +164,7 @@ func _row(list: Node, d: Array) -> void:
 	s.value_changed.connect(func(x: float):
 		T.v[k] = x
 		if k == "kill_target":
-			g.need = int(x) + (g.zone - 1) * 3
+			g.need = g.target()
 		_paint(k)
 		if not quiet:
 			T.save())
@@ -186,7 +189,7 @@ func refresh() -> void:
 	for k in rows:
 		rows[k].s.set_value_no_signal(T.v[k])
 		_paint(k)
-	g.need = int(T.v.kill_target) + (g.zone - 1) * 3
+	g.need = g.target()
 	quiet = false
 
 func toggle() -> void:

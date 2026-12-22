@@ -84,29 +84,37 @@ func _draw() -> void:
 			text("ROCKET", Vector2(x - s * 165, h * 0.5 + 44), 32, K.PINK, 1)
 	# top line
 	text("ZONE %d" % g.zone, Vector2(50, 76), 52, K.GOLD)
+	_boss_bar(w)
+	_radio(w)
+	_card(w, h)
 	var goal := "WRECKS  %d / %d" % [mini(g.kills, g.need), g.need]
 	if g.phase == "open":
 		goal = "GET TO THE TUNNEL!  %d m" % int(K.flat(g.world.GATE - p.pos).length())
 	elif g.phase == "dash":
 		goal = "ESCAPE!"
+	elif g.level.get("boss", false):
+		goal = "BEAT CHARLIE"
 	text(goal, Vector2(50, 122), 34, CREAM)
 	text("%07d" % g.score, Vector2(w - 50, 76), 52, CREAM, 2)
 	text("BEST %07d" % maxi(g.best, g.score), Vector2(w - 50, 118), 26, K.TEAL, 2)
 	if g.combo > 1:
 		text("COMBO x%d" % g.combo, Vector2(w - 50, 170), 44, K.PINK, 2)
 	# message
-	if g.msg_t > 0.0:
+	if g.msg_t > 0.0 and g.card_t < 1.2:
 		text(g.msg, Vector2(w * 0.5, h * 0.235), 62, Color(g.msg_col, minf(1.0, g.msg_t * 4.0)), 1)
 	# tug of war
 	if p.has_raider():
 		var o = p.hook
-		var at2: Vector3 = o.global_position + o.global_basis.y * 5.6
+		var at2: Vector3 = o.global_position + o.global_basis.y * (11.0 if o == g.boss else 5.6 * o.about.scale)
 		if not g.cam.is_position_behind(at2):
 			var s2: Vector2 = g.cam.unproject_position(at2) * (size / g.get_viewport().get_visible_rect().size)
 			bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
-			bar(s2 + Vector2(-74, 24), 140, 9, clampf(o.balance / 100.0, 0, 1), K.TEAL)
+			var big: bool = o == g.boss
+			bar(s2 + Vector2(-74, 24), 140, 9, clampf(o.rip / 100.0 if big else o.balance / 100.0, 0, 1), K.TEAL)
 			var tip := "HAUL!"
-			if o.state == "tumble":
+			if big:
+				tip = "HAUL IT OFF!" if o.mode == "boil" else "BURN HIM BEFORE HE SHAKES YOU OFF"
+			elif o.state == "tumble":
 				tip = "SWING IT! LET GO TO BOWL"
 			elif p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0:
 				tip = "BURN: HOLD W"
@@ -151,7 +159,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55))
 		text("WIPED OUT!", Vector2(w * 0.5, h * 0.42), 150, K.PINK, 1)
 		text("SCORE  %d      ZONE  %d" % [g.score, g.zone], Vector2(w * 0.5, h * 0.52), 52, CREAM, 1)
-		text("SPACE TO RIDE AGAIN", Vector2(w * 0.5, h * 0.62), 40, K.TEAL, 1)
+		text("SPACE TO CARRY ON FROM HERE      R TO START OVER", Vector2(w * 0.5, h * 0.62), 40, K.TEAL, 1)
 	elif g.paused:
 		text("PAUSED", Vector2(w * 0.5, h * 0.45), 120, CREAM, 1)
 
@@ -188,6 +196,14 @@ func _radar(c: Vector2, r: float) -> void:
 		if v.length() > r - 8 and clamp_it:
 			v = v.normalized() * (r - 8)
 		return c + v if v.length() <= r - 6 or clamp_it else Vector2.INF
+	for f in g.world.ter.parks:
+		if K.flat(f.c - p.pos).length() < 230.0 + f.reach:
+			var line: PackedVector2Array = []
+			for i in 25:
+				var a := TAU * i / 24.0
+				var q0: Vector3 = f.c + (Vector3(cos(a), 0, sin(a)) * f.r if f.kind == "bowl" else f.side * f.r * (1.0 if i < 12 else -1.0) + f.dir * f.half * (lerpf(-1, 1, i / 11.0) if i < 12 else lerpf(1, -1, (i - 12) / 12.0)))
+				line.append(put.call(q0, true))
+			draw_polyline(line, K.VIOLET, 4)
 	for o in g.world.ditch_dots:
 		var dq: Vector2 = put.call(o, false)
 		if dq.is_finite():
@@ -197,7 +213,7 @@ func _radar(c: Vector2, r: float) -> void:
 		if q.is_finite():
 			draw_circle(q, 3, K.TEAL)
 	for o in g.raiders:
-		draw_circle(put.call(o.pos, true), 7, (Color.WHITE if o.state == "held" else K.ORANGE) if o.kind == "bruiser" else K.GOLD)
+		draw_circle(put.call(o.spot(), true), 14 if o == g.boss else (10 if o.kind == "bertha" else 7), Color.WHITE if o.state == "held" else Color(o.about.lamp))
 	for o in g.rockets:
 		draw_circle(put.call(o.pos, true), 5, K.TEAL if o.deflected else K.PINK)
 	if g.phase == "open":
@@ -219,3 +235,76 @@ func _title(w: float, h: float) -> void:
 		y += 48
 	if fmod(g.time, 1.0) < 0.65:
 		text("PRESS SPACE TO RIDE", Vector2(w * 0.5, h * 0.93), 54, CREAM, 1)
+
+func _boss_bar(w: float) -> void:
+	var b = g.boss
+	if b == null or not is_instance_valid(b):
+		return
+	var x := w * 0.5 - 320.0
+	var hot: float = b.heat / 100.0
+	var boil: bool = b.mode == "boil"
+	text(b.NAME, Vector2(w * 0.5, 146), 36, K.GOLD, 1)
+	bar(Vector2(x, 158), 520, 26, hot, (K.TEAL if fmod(g.time, 0.2) < 0.1 else Color.WHITE) if boil else Color("ffc93c").lerp(Color("ff2a2a"), hot))
+	for i in 3:
+		var c := Vector2(x + 570 + i * 44, 171)
+		draw_circle(c, 19, INK)
+		draw_circle(c, 15, K.GOLD if i < b.carbs else Color("3a2352"))
+		if i < b.carbs:
+			draw_circle(c, 6, INK)
+
+## Voices over the radio, with a little portrait of whoever's talking.
+func _radio(w: float) -> void:
+	if g.radio_say == "" or g.radio_t <= 0.0:
+		return
+	var who: String = g.radio_who
+	var tint: Color = {"GEMMA": Color("ff2f8a"), "CHARLIE": K.ORANGE, "COMMAND": K.TEAL}.get(who, CREAM)
+	var box := Rect2(w - 640, 200, 590, 132)
+	draw_rect(box.grow(5), INK)
+	draw_rect(box, Color(0.1, 0.05, 0.2, 0.92))
+	draw_rect(Rect2(box.position, Vector2(8, box.size.y)), tint)
+	_face(who, box.position + Vector2(76, 70), tint)
+	text(who, box.position + Vector2(148, 38), 26, tint)
+	draw_multiline_string(ThemeDB.fallback_font, box.position + Vector2(148, 68), g.radio_say, HORIZONTAL_ALIGNMENT_LEFT, 425, 23, 3, CREAM)
+
+func _face(who: String, c: Vector2, tint: Color) -> void:
+	draw_circle(c, 54, tint.darkened(0.55))
+	var skin := Color("f0b995") if who != "COMMAND" else Color("8f5a3c")
+	var talk := 3.0 + 4.0 * absf(sin(g.time * 13.0))
+	match who:
+		"GEMMA":
+			draw_circle(c + Vector2(0, -8), 44, Color("8f1230")) # big red waves
+			draw_circle(c + Vector2(-32, 18), 20, Color("8f1230"))
+			draw_circle(c + Vector2(32, 18), 20, Color("8f1230"))
+			draw_circle(c + Vector2(0, 4), 29, skin)
+			for s in [-1.0, 1.0]:
+				draw_circle(c + Vector2(12 * s, 0), 9, INK) # round shades
+			draw_line(c + Vector2(-4, 0), c + Vector2(4, 0), INK, 4)
+			draw_circle(c + Vector2(0, 20), 3.0 + talk * 0.6, Color("e0173f"))
+		"CHARLIE":
+			draw_rect(Rect2(c + Vector2(-26, -20), Vector2(52, 58)), skin)
+			draw_circle(c + Vector2(6, -32), 24, Color("1a0d12")) # quiff
+			draw_circle(c + Vector2(-18, -24), 14, Color("1a0d12"))
+			draw_rect(Rect2(c + Vector2(-25, -8), Vector2(50, 13)), INK)
+			draw_rect(Rect2(c + Vector2(-14, 20), Vector2(28, talk)), INK)
+		_:
+			draw_circle(c + Vector2(0, 2), 30, skin)
+			draw_arc(c + Vector2(0, 0), 36, PI, TAU, 20, CREAM, 8) # headset
+			draw_circle(c + Vector2(-35, 4), 10, CREAM)
+			draw_line(c + Vector2(-33, 10), c + Vector2(-8, 26), CREAM, 4)
+			draw_circle(c + Vector2(-10, -4), 4, INK)
+			draw_circle(c + Vector2(11, -4), 4, INK)
+			draw_rect(Rect2(c + Vector2(-6, 13), Vector2(14, talk)), INK)
+
+func _card(w: float, h: float) -> void:
+	if g.card_t <= 0.0:
+		return
+	var a := clampf(g.card_t * 2.0, 0.0, 1.0)
+	var push := pow(1.0 - clampf((4.5 - g.card_t) * 2.5, 0.0, 1.0), 3.0) * 900.0
+	text("ZONE %d" % g.zone, Vector2(w * 0.5 - push, h * 0.29 - 26), 58, Color(K.GOLD, a), 1)
+	text(g.level.name, Vector2(w * 0.5 + push, h * 0.29 + 104), 112, Color(CREAM, a), 1)
+	var line: String = g.Levels.INTRO.get(g.level["new"], "")
+	if g.level.get("boss", false):
+		line = "ONE MONSTER.  THREE CARBURETTORS."
+	elif line == "":
+		line = "WRECK %d RAIDERS" % g.need
+	text(line, Vector2(w * 0.5 - push, h * 0.29 + 164), 38, Color(K.TEAL, a), 1)

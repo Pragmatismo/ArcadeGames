@@ -11,6 +11,7 @@ func _ready() -> void:
 	mesh = im
 	material_override = K.glow(K.TEAL)
 	top_level = true
+	layers = 8
 	custom_aabb = AABB(Vector3(-5000, -500, -5000), Vector3(10000, 1000, 10000))
 
 func snap_to(p: Vector3) -> void:

@@ -22,16 +22,17 @@ func setup(game) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
 	material_override = m
+	layers = 8
 	cast_shadow = SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-3000, -100, -3000), Vector3(6000, 600, 6000))
 
 func clear() -> void:
 	list.clear()
 
-func drop(p: Vector3, tun: bool, yaw: float) -> void:
+func drop(p: Vector3, area: int, yaw: float) -> void:
 	if list.size() >= MAX:
 		list.pop_front()
-	list.append({"p": p, "tun": tun, "t": T.v.flame_time, "x": g.world.place(p, tun, yaw), "s": randf() * 9.0})
+	list.append({"p": p, "area": area, "t": T.v.flame_time, "x": g.world.place(p, area, yaw), "s": randf() * 9.0})
 
 func tick(dt: float) -> void:
 	for i in range(list.size() - 1, -1, -1):
@@ -48,7 +49,7 @@ func tick(dt: float) -> void:
 		for f in list:
 			var dx: float = r.pos.x - f.p.x
 			var dz: float = r.pos.z - f.p.z
-			if dx * dx + dz * dz < reach * reach and r.tun == f.tun:
+			if dx * dx + dz * dz < reach * reach and r.area == f.area:
 				r.add_heat(T.v.flame_burn * dt * 3.0, "ROASTED!")
 				break
 	if turn % 6 == 0:
@@ -56,7 +57,7 @@ func tick(dt: float) -> void:
 			if o.dead:
 				continue
 			for f in list:
-				if f.p.distance_squared_to(o.p) < 16.0:
+				if f.area < 2 and f.p.distance_squared_to(o.p) < 16.0:
 					g.boom_drum(o, false)
 					break
 

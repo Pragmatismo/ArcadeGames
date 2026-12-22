@@ -9,7 +9,7 @@ const RAD := 1.5
 
 var g # main game
 var pos := Vector3.ZERO
-var tun := false # inside the tunnel road
+var area := 0 # which bit of the map he is on: see world.gd
 var vel := Vector3.ZERO # along the ground
 var vy := 0.0
 var yaw := 0.0
@@ -108,7 +108,7 @@ func _jet_mat() -> StandardMaterial3D:
 
 func place(p: Vector3, y: float, speed: float) -> void:
 	pos = p
-	tun = false
+	area = 0
 	yaw = y
 	vel = K.fwd(y) * speed
 	vy = 0
@@ -121,7 +121,7 @@ func place(p: Vector3, y: float, speed: float) -> void:
 	taut = false
 	strain = 0.0
 	tilt = Vector3.ZERO
-	transform = g.world.place(pos, tun, yaw)
+	transform = g.world.place(pos, area, yaw)
 	scarf.snap_to(position + Vector3.UP * 2)
 
 func speed() -> float:
@@ -169,7 +169,7 @@ func _heat(dt: float, inp: Dictionary) -> void:
 		heat = maxf(0.0, heat - 45.0 * dt)
 		if cutout <= 0.0:
 			g.sfx.play("relight")
-			g.fx.burst(pos + Vector3.UP, 14, K.TEAL, 12)
+			g.fx.burst(position + Vector3.UP, 14, K.TEAL, 12)
 	elif inp.turbo:
 		turbo_on = true
 		heat += T.v.heat_gain * dt
@@ -180,7 +180,7 @@ func _heat(dt: float, inp: Dictionary) -> void:
 			g.say("ENGINE OUT!", K.PINK)
 			g.sfx.play("cutout")
 			g.shake(0.5)
-			g.fx.smoke(pos + Vector3.UP, 20)
+			g.fx.smoke(position + Vector3.UP, 20)
 	else:
 		heat = maxf(0.0, heat - T.v.heat_cool * dt * (2.5 if vert_air else 1.0))
 
@@ -235,13 +235,13 @@ func _drive(dt: float, inp: Dictionary) -> void:
 func _move(dt: float) -> void:
 	pos.x += vel.x * dt
 	pos.z += vel.z * dt
-	g.world.update_tun(self)
+	g.world.update_area(self)
 	_scarf_pull(dt)
 	_vert(dt)
 	if not vert_air:
 		_banking(dt)
 	# height: ramps launch us, gravity brings us back
-	var gh: float = g.world.ground(pos, tun)
+	var gh: float = g.world.ground(pos, area)
 	if grounded:
 		var climb := (gh - pos.y) / dt
 		if climb < vy - T.v.gravity * dt - 0.5:
@@ -255,16 +255,20 @@ func _move(dt: float) -> void:
 	if not grounded:
 		vy -= T.v.gravity * dt
 		pos.y += vy * dt
-		if pos.y <= gh:
+		if pos.y <= gh and g.world.catch_wall(self):
+			# dropped in: the fall turns into speed down the wall
+			g.sfx.play("land")
+			yaw = K.yaw_of(vel) if vel.length() > 4.0 else yaw
+		elif pos.y <= gh:
 			if vy < -14.0:
 				g.shake(0.25)
 				g.sfx.play("land")
-			g.fx.burst(pos, 6, Color("c98bd8"), 6)
+			g.fx.burst(position, 6, Color("c98bd8"), 6)
 			pos.y = gh
 			vy = 0.0
 			grounded = true
 	# solid things
-	var hit: Dictionary = g.world.collide(pos, RAD, hook if on_post() else null, tun)
+	var hit: Dictionary = g.world.collide(pos, RAD, hook if on_post() else null, area)
 	if hit:
 		pos += hit.push
 		var into: float = -vel.dot(hit.n)
@@ -292,24 +296,24 @@ func _move(dt: float) -> void:
 			if into > 14.0:
 				_knock(into * 0.16)
 				let_go(false)
-				g.fx.debris(pos + Vector3.UP - hit.n, 6, K.VIOLET)
+				g.fx.debris(position + Vector3.UP - hit.n, 6, K.VIOLET)
 			else:
 				vel *= 1.0 - 0.5 * dt # grinding along
 				if randf() < dt * 25.0:
-					g.fx.burst(pos + Vector3.UP - hit.n * 1.4, 4, K.GOLD, 14)
+					g.fx.burst(position + Vector3.UP - hit.n * 1.4, 4, K.GOLD, 14)
 
 ## The arena edge is a giant quarter pipe. Speed carries Luke up it, gravity bends his path
 ## back down, and above the lip he flies free and lands with the speed he left with.
 func _vert(dt: float) -> void:
-	var over: float = 0.0 if tun else g.world.rho(pos)
-	if over <= 0.0:
+	if not g.world.wall(pos, area):
 		vert_air = false
 		return
-	var out := K.flat(pos).normalized()
-	var lip: float = g.world.lip()
+	var over: float = g.world.over
+	var out: Vector3 = g.world.out
+	var lip: float = g.world.tall * PI * 0.5
 	var was := vert_air
 	vert_air = over > lip
-	var pull: Vector3 = g.world.vert_pull(pos, tun)
+	var pull: Vector3 = g.world.vert_pull(pos, area)
 	if not vert_air:
 		if was:
 			g.sfx.play("land")
@@ -354,7 +358,7 @@ func _air_sign(tang: Vector3) -> float:
 
 ## Slopes pull Luke downhill and turn his nose with him, so a bank helps him round.
 func _banking(dt: float) -> void:
-	tilt = tilt.lerp(g.world.slope(pos, tun) if grounded else Vector3.ZERO, 1.0 - exp(-14.0 * dt))
+	tilt = tilt.lerp(g.world.slope(pos, area) if grounded else Vector3.ZERO, 1.0 - exp(-14.0 * dt))
 	if not grounded or on_post():
 		return
 	var pull: Vector3 = -tilt * T.v.gravity * T.v.bank_pull
@@ -368,7 +372,7 @@ func _trail(dt: float) -> void:
 	trail -= vel.length() * dt
 	if trail <= 0.0:
 		trail = 4.0
-		g.flames.drop(pos - fwd() * 3.0, tun, yaw)
+		g.flames.drop(pos - fwd() * 3.0, area, yaw)
 
 func _knock(damage: float) -> void:
 	g.shake(0.6)
@@ -389,20 +393,25 @@ func _scan() -> void:
 		soon[s] = false
 	var f := fwd()
 	var rt := right()
-	var me: Vector3 = g.world.lift(pos, tun)
+	var me: Vector3 = g.world.lift(pos, area)
 	var top := {-1.0: INF, 1.0: INF}
 	for list in [g.world.posts, g.raiders]:
 		for o in list:
 			var is_post: bool = typeof(o) == TYPE_DICTIONARY
-			if not is_post and (o.state == "burning" or o.dead or o.tun != tun):
+			if not is_post and (o.state == "burning" or o.dead or not g.world.same(o.area, area)):
 				continue
 			var d: Vector3 = K.flat((o.p if is_post else o.pos) - pos)
 			var l := d.length()
-			if l > r * (3.0 if vert_air else 1.7) or l < 1.0:
+			var odd: bool = vert_air or area >= 2 or (not is_post and o.area >= 2)
+			if l > r * (3.0 if odd else 1.7) or l < 1.0:
 				continue
-			if vert_air:
-				# up in the air, go by real distance rather than distance along the ramp
-				l = me.distance_to(o.p if is_post else g.world.lift(o.pos, o.tun))
+			if odd:
+				# on a wall or in the air, go by real distance rather than distance along the map
+				l = me.distance_to(o.p if is_post else o.spot())
+				if area >= 2 and (is_post or o.area == 0):
+					g.world.ter.probe(g.world.ter.parks[area - 2], o.p if is_post else o.pos)
+					if g.world.ter.over > 0.0:
+						continue # outside the bowl, with the wall in the way
 			var across := d.dot(rt)
 			var s := 1.0 if across >= 0.0 else -1.0
 			var ang := rad_to_deg(atan2(absf(across), d.dot(f)))
@@ -437,7 +446,9 @@ func _scarf_input(inp: Dictionary) -> void:
 	# the original style: one button that grabs or jumps
 	if inp.grab and hook == null:
 		var s := signf(inp.steer) if absf(inp.steer) > 0.25 else 0.0
-		if s != 0.0 and best[s] != null:
+		if vert_air and area >= 2 and (s == 0.0 or best[s] == null):
+			_hop_out()
+		elif s != 0.0 and best[s] != null:
 			_grab(best[s], s)
 		elif s != 0.0 and soon[s]:
 			waiting = s # pressed a touch early: hold on and catch it
@@ -446,7 +457,9 @@ func _scarf_input(inp: Dictionary) -> void:
 	# every other style: the scarf always flies, whether or not there's anything to catch
 	if inp.get("throw", false) and hook == null:
 		_throw(inp.side, inp.aim, inp.target)
-	if inp.get("jump", false):
+	if inp.get("jump", false) and vert_air and area >= 2:
+		_hop_out()
+	elif inp.get("jump", false):
 		_jump(signf(inp.steer) if absf(inp.steer) > 0.25 else 0.0)
 	if not inp.grab_held:
 		waiting = 0.0
@@ -465,6 +478,20 @@ func _scarf_input(inp: Dictionary) -> void:
 			defend_t = T.v.defend_time
 			defend_cd = T.v.defend_time + T.v.defend_cooldown * (2.5 if spin else 1.0)
 			g.sfx.play("whip")
+
+## Out over the top of a bowl or half-pipe instead of dropping back in.
+func _hop_out() -> void:
+	if on_post():
+		let_go(false)
+	g.world.leave_wall(self, 24.0, 12.0)
+	yaw = K.yaw_of(vel)
+	vert_air = false
+	g.sfx.play("jump")
+	g.score_up(250, "OVER THE TOP!", K.TEAL)
+	g.fx.burst(g.world.lift(pos, area), 14, K.TEAL, 14)
+
+func spot() -> Vector3:
+	return position
 
 func _throw(side: float, aim: Vector3, target) -> void:
 	hand = side
@@ -514,7 +541,7 @@ func _jump(s: float) -> void:
 	vel += right() * s * T.v.jump_drift
 	stamp_t = 0.16
 	g.sfx.play("jump")
-	g.fx.burst(pos, 10, K.TEAL, 9)
+	g.fx.burst(position, 10, K.TEAL, 9)
 
 func _grab(o, s: float) -> void:
 	hook = o
@@ -533,7 +560,7 @@ func _grab(o, s: float) -> void:
 func hook_pos() -> Vector3:
 	if on_post():
 		return hook.p + Vector3.UP * 3.0
-	return g.world.lift(hook.pos, hook.tun) + Vector3.UP * 2.4
+	return hook.spot() + Vector3.UP * (2.4 if hook.kind != "boss" else 6.0)
 
 ## Called when a raider is finished off, so the scarf comes free.
 func drop(r) -> void:
@@ -564,10 +591,11 @@ func _scarf_pull(dt: float) -> void:
 ## A tug of war. The scarf pulls both bikes; the heavy one barely notices at first,
 ## so Luke has to use his speed and line to drag it where he wants.
 func _tug(dt: float) -> void:
-	var to: Vector3 = K.flat(hook.pos - pos)
+	var gap: Vector3 = g.world.between(self, hook)
+	var to: Vector3 = K.flat(gap)
 	var dist := to.length()
 	var n := to / maxf(dist, 0.01)
-	rope = maxf(minf(rope, dist + 1.5) - T.v.tug_reel * (1.5 if turbo_on else 1.0) * (2.0 if hook.state == "tumble" else 1.0) * dt, 13.0 if hook.state == "tumble" else 4.6)
+	rope = maxf(minf(rope, dist + 1.5) - T.v.tug_reel * (1.5 if turbo_on else 1.0) * (2.0 if hook.state == "tumble" else 1.0) * dt, 13.0 if hook.state == "tumble" else 2.3 + hook.rad)
 	var apart: float = (hook.vel - vel).dot(n)
 	var stretch := maxf(0.0, dist - rope)
 	var pull := 0.0
@@ -576,8 +604,8 @@ func _tug(dt: float) -> void:
 	strain = lerpf(strain, pull / maxf(T.v.tug_power, 1.0), 1.0 - exp(-10.0 * dt))
 	taut = stretch > 0.0
 	# the scarf can turn Luke or slow him, never speed him up
-	vel = (vel + n * pull * T.v.tug_luke * dt).limit_length(vel.length())
-	hook.vel -= n * pull / T.v.raider_weight * dt * (3.0 if hook.state == "tumble" else 1.0)
+	vel = (vel + n * pull * T.v.tug_luke * clampf(hook.weight, 0.6, 2.2) * dt).limit_length(vel.length())
+	hook.vel -= n * pull / (T.v.raider_weight * hook.weight) * dt * (3.0 if hook.state == "tumble" else 1.0)
 	# pulling across its path tips it over much faster than pulling along it
 	var across := absf(n.dot(K.right(hook.yaw)))
 	hook.unbalance(strain * (0.3 + 0.7 * across) * T.v.topple_rate * (1.3 if turbo_on else 1.0) * dt, hook_side)
@@ -585,10 +613,10 @@ func _tug(dt: float) -> void:
 		return
 	if dist < 18.0 and hook.state != "tumble":
 		# close in, it gets dragged up level with him so they wrestle side by side
-		var beside: Vector3 = pos + right() * hook_side * 5.4 + fwd() * 2.0
+		var beside: Vector3 = pos + right() * hook_side * (3.1 + hook.rad) + fwd() * 2.0
 		var near := 1.0 - clampf((dist - 6.0) / 12.0, 0.0, 1.0)
 		var want: Vector3 = vel + K.flat(beside - hook.pos) * 3.0
-		hook.vel = hook.vel.lerp(want, 1.0 - exp(-near * 7.0 / T.v.raider_weight * dt))
+		hook.vel = hook.vel.lerp(want, 1.0 - exp(-near * 7.0 / (T.v.raider_weight * hook.weight) * dt))
 	# the pull drags his nose round a little, so you have to fight it
 	yaw -= n.dot(right()) * pull * T.v.tug_luke / maxf(speed(), 20.0) * 0.45 * dt
 	if strain > 0.75 and randf() < dt * 14.0:
@@ -631,7 +659,7 @@ func let_go(clean: bool) -> void:
 			cool(T.v.sling_cool)
 			g.score_up(150 + int(rad_to_deg(swing)), "SLINGSHOT!", K.TEAL)
 			g.sfx.play("sling")
-			g.fx.burst(pos + Vector3.UP, 16, K.TEAL, 18)
+			g.fx.burst(position + Vector3.UP, 16, K.TEAL, 18)
 	elif is_instance_valid(hook):
 		hook.released(hook_side)
 	hook = null
@@ -641,7 +669,7 @@ func let_go(clean: bool) -> void:
 # ---------------------------------------------------------------- looks
 
 func _pose(dt: float) -> void:
-	transform = g.world.place(pos, tun, yaw)
+	transform = g.world.place(pos, area, yaw)
 	var lean := -steer * (0.7 if sliding else 0.5)
 	if taut and on_post():
 		lean = -hook_side * 0.85
@@ -670,7 +698,7 @@ func _pose(dt: float) -> void:
 	defend_cd -= dt
 	stamp_t -= dt
 	var neck := body.global_transform * Vector3(0, 2.2, 0.35)
-	var frame: Basis = g.world.frame(pos, tun)
+	var frame: Basis = g.world.frame(pos, area)
 	var mode := "loose"
 	var tip := neck
 	if defend_t > 0.0:
@@ -683,8 +711,8 @@ func _pose(dt: float) -> void:
 		tip = hook_pos()
 	elif throw_t > 0.0:
 		mode = "grab"
-		tip = g.world.lift(K.flat(pos) + throw_dir * throw_len() + Vector3.UP * (pos.y + 1.6), tun)
+		tip = g.world.lift(K.flat(pos) + throw_dir * throw_len() + Vector3.UP * (pos.y + 1.6), area)
 	elif stamp_t > 0.0:
 		mode = "stamp"
-		tip = g.world.lift(Vector3(pos.x, g.world.ground(pos, tun), pos.z) + fwd() * 0.5, tun)
+		tip = g.world.lift(Vector3(pos.x, g.world.ground(pos, area), pos.z) + fwd() * 0.5, area)
 	scarf.tick(dt, neck, lerpf(2.4, 5.5, h), frame * vel, mode, tip, g.time)
