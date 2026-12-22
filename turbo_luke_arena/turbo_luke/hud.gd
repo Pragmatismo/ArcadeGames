@@ -313,11 +313,13 @@ func _tug(p) -> void:
 	if not p.has_raider():
 		return
 	var o = p.hook
-	var at: Vector3 = o.global_position + o.global_basis.y * (o.tall + 5.0 if o.kind == "boss" else 5.6 * o.about.scale)
-	if g.cam.is_position_behind(at):
+	var at: Vector3 = o.global_position + o.global_basis.y * (o.tall + 5.0 if o.kind in ["boss", "pal"] else 5.6 * o.about.scale)
+	if g.cam.is_position_behind(at) and o.long <= 0.0:
 		return
 	var s := _on_screen(at)
-	var big: bool = o.kind == "boss"
+	if o.long > 0.0: # too tall to fit: the gauge goes over Luke instead
+		s = _on_screen(p.spot() + Vector3.UP * 6.5)
+	var big: bool = o.kind in ["boss", "pal"]
 	if not big: # a boss has the long bar at the top of the screen
 		flame_icon(s + Vector2(-92, 7), 12, K.ORANGE)
 		bar(s + Vector2(-70, 0), 146, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)

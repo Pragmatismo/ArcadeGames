@@ -30,7 +30,7 @@ func setup(game, _k: String) -> void:
 	casting = "gemma"
 	title = "GASOLINE GEMMA"
 	_build()
-	stamina = 1.75
+	stamina = 1.55
 	escorted = false
 	blows_up = false
 

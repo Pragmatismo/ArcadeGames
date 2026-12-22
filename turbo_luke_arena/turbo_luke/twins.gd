@@ -39,7 +39,7 @@ func setup(game, k: String) -> void:
 	size_of = 0.92
 	rad = 2.2
 	weight = 1.1
-	stamina = 1.9
+	stamina = 1.6
 	escorted = false
 	tall = 2.4
 	axle = Vector2(1.05, 1.25)

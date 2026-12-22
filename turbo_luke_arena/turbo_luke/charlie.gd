@@ -22,7 +22,7 @@ func setup(game, _k: String) -> void:
 	casting = "charlie"
 	title = "CARBURETOR CHARLIE"
 	about = {"scale": 1.0, "tough": 1.0, "weight": 7.0, "fast": 1.05, "agile": 0.75, "hit": 2.0, "reach": 1.6, "gap": 1.4, "score": 0, "hull": "c22a12", "lamp": "ffc93c"}
-	stamina = 1.7
+	stamina = 2.1
 	rad = 5.2
 	weight = 7.0
 	body = Node3D.new()

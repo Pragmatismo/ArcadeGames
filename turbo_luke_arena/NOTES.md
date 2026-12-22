@@ -24,16 +24,40 @@ In the air above a bowl or half-pipe, jump again to go out over the top instead 
 ## Action views
 F4 swaps between them: Off, Action cam (slow-motion replay, top left; speed, distance and width are sliders), Rear mirror (along the bottom), Look back (slow-motion shot of Luke with the crash behind him, for pile-ups and nothing smaller), Comic panels (freeze frames down the left).
 
-## The art
-The game plays exactly as it does on `main`. Only the look, the opening film and the screen display are different, so the two branches can be shown side by side:
+## EASY and NORMAL
+Left and right pick one on the title screen and on the wiped-out screen; it's in F2 too. The best score is kept separately for each.
+
+- **EASY**: Luke heals by himself after a few seconds without a knock.
+- **NORMAL**: only crystals heal. `Health in a crystal` in F2 sets how much. Bosses spill crystals whenever a big piece comes off them.
+
+## Replay
+The last five minutes are always being recorded, so nothing has to be switched on.
+
+| Key | |
+|---|---|
+| B | While playing: mark this moment, to find it later |
+| V | Open the replay, from the game or the wiped-out screen. V or Esc goes back to exactly where you were |
+| 1 2 3 4 | Camera: as you played it, follow, fly, from above |
+| Space, left and right, `,` and `.` | Play and stop, five seconds either way (one with Shift), one frame |
+| Up, down | Speed |
+| `[` `]` | Last or next thing that happened: a wreck, a knock or a mark |
+| Tab, or click someone | Who to follow |
+| Drag and wheel | Look round, closer and further. In fly, W A S D Q E move |
+| L | Labels: what each raider is thinking, and how rattled they are |
+
+On the timeline gold is a wreck Luke caused, violet is one they managed by themselves, and red is Luke being hurt. `Save this replay` writes a `.tlr` file (about 400 KB a minute) into the game's user folder, and `Show saved files` opens that folder. `replay.gd` does it all.
+
+## Seeing the old look
+`main` has the new look. The prototype's look is kept on the `old-look` branch, as it was before the art went in. To have both side by side:
 
 ```
 git fetch
-git worktree add ../ArcadeGames-art art-upgrade
+git worktree add ../ArcadeGames-old old-look
 ```
 
-Run from a folder that has `main` open, that makes a second folder next to it with the new look. Open `turbo_luke_arena/project.godot` in each. Settings are shared between them. (Or switch one folder back and forth with `git checkout art-upgrade` and `git checkout main`, with Godot closed.)
+That makes a second folder next to this one. Open `turbo_luke_arena/project.godot` in each. The old one doesn't have anything added since.
 
+## The art
 **The idea:** a 1940s pin-up airbrush artist who woke up in 1987. Creamy highlights, violet shadows and hard rim light on the people and machines; neon, chrome and a permanent sunset behind them.
 
 **Colours mean something**, so the picture can be read at 200 mph:
@@ -66,9 +90,9 @@ Everything in `turbo_luke/art/` is made by the scripts in `art_source/`, which G
 
 | Script | Makes |
 |---|---|
-| `luke.py`, `raiders.py`, `charlie.py`, `props.py` | The 3D models. Shared parts are in `kit.py`, `parts.py`, `people.py` and `figure.py` |
+| `luke.py`, `raiders.py`, `charlie.py`, `bosses.py`, `props.py` | The 3D models. Shared parts are in `kit.py`, `parts.py`, `people.py` and `figure.py` |
 | `sky.py`, `textures.py`, `decals.py`, `ads.py`, `logo.py` | Clouds, smoke and fire, paintwork, billboards, logo |
-| `portraits.py`, then `paintover.py` | The four portraits: photographed in 3D, then painted over |
+| `portraits.py` (Stella, Luke, Gemma, Charlie), `portraits2.py` (the rest), then `paintover.py` | The portraits: photographed in 3D, then painted over |
 | `voices.py`, then `soundtrack.py` | The opening's voices and music |
 
 They need Python with `bpy`, `numpy`, `scipy`, `opencv-python`, and a C compiler. The people also need the free MakeHuman body data (`mpfb2`), whose location is set at the top of `people.py`.
@@ -94,66 +118,108 @@ Luke isn't stronger than the pack, he outclasses it. In range of the bats he las
 - They take 100 heat or 100 crash damage. Crashes hurt far more when they are grabbed, thrown or burning.
 - A grabbed raider blocks rockets.
 
+**Calm and rattled.** Left alone they drive well: they look ahead and steer round things. Luke is what puts them off. Every grab, wreck, blast and fast pass through the middle of them takes some of their nerve, and a rattled raider spots things late, swerves and weaves into its mates. It comes back over a few seconds. So the pile-ups are his doing. `How well they drive`, `How easily they panic` and `Time to calm down` are sliders under RAIDERS.
+
 | Kind | From level | What they're like |
 |---|---|---|
 | Bruiser | 1 | Bats and bars. The backbone of the pack |
 | Rocketeer | 1 | One big rocket at a time |
 | Skimmer | 2 | Fast, light, darts in from far off. Tips over easily |
-| Big Bertha | 3 | Huge hammer, slow to turn, very hard to tip. Takes two rockets to finish |
-| Hornet | 4 | Streams of six small missiles. One good whip can send a whole stream back |
-| Mine layer | 4 | Races ahead and drops mines, which hurt raiders too |
+| Big Bertha | 4 | Huge hammer, slow to turn, very hard to tip. Takes two rockets to finish |
+| Hornet | 6 | Streams of six small missiles. One good whip can send a whole stream back |
+| Mine layer | 6 | Races ahead and drops mines, which hurt raiders too |
+| Trooper | 10 | Turbo Command's own. Quick, and nobody told them to panic |
 
 To add a kind, add a line to `KINDS` in `raider.gd` and put it in a level's `foes`.
 
 ## Levels
 All in `levels.gd`: shape, colours, clutter, who turns up, what's said over the radio.
 
-1. **Rustbowl Flats**: a big bowl in the middle, ditches, rollers.
-2. **The Drains**: twin half-pipes and a river. Skimmers arrive.
-3. **Scrapheap Skatepark**: five bowls and two half-pipes. Big Berthas arrive.
-4. **Missile Row**: walls and towers everywhere. Hornets and mine layers arrive.
-5. **Charlie's Pit**: the boss.
+| | Level | |
+|---|---|---|
+| 1 | Rustbowl Flats | A big bowl, ditches, rollers |
+| 2 | The Drains | Twin half-pipes and a river. Skimmers |
+| 3 | Charlie's Pit | **Carburetor Charlie** |
+| 4 | Scrapheap Skatepark | Five bowls, two half-pipes. Big Berthas |
+| 5 | The Substation | **The Sparkplug Twins** |
+| 6 | Missile Row | Walls and towers. Hornets and mine layers |
+| 7 | Mother's Yard | **Big Bertha's Mother** |
+| 8 | Redline Ridge | Everybody at once |
+| 9 | The Last Gasoline | **Gasoline Gemma** |
+| 10 | Turbo Command | **The Juggernaut** |
 
-After Charlie it goes round again, faster and with bigger packs. Dying carries on from the same level with the score back at zero.
+After that it goes round again, faster and with bigger packs. Dying carries on from the same level with the score back at zero. F2 has a button for each boss.
 
 ## Bosses
-One health bar in three parts. It only ever goes down. Every boss follows the same rules (`boss.gd`):
+One health bar in three parts. It only ever goes down. The basic rules are in `boss.gd`, and each boss bends them:
 
 | What hurts them | Out of 100 |
 |---|---|
-| Throwing one of their own crew at them, or swinging him into them | 15 |
-| Crashing while spinning or charging: towers, rocks, the edge ramp | 13, or 5 for a fuel drum |
+| Throwing one of their own crew at them, or swinging him into them | 14 |
+| Crashing while spinning or charging: towers, rocks, the edge ramp | 12, or 5 for a fuel drum |
 | Being hauled on with the scarf until they spin out | 6, and then they often crash too |
 | Fire: jets or the flame trail | about 4 a second |
 | Missiles whipped back | 2 each |
 
-- The crew rides around the boss and is replaced quickly, because they're the ammunition. A thrown raider bends towards the boss, so a rough aim is enough.
+Each boss also has its own `stamina`, which divides all of that.
+
+- The crew is replaced quickly, because they're the ammunition. A thrown raider bends towards the boss, so a rough aim is enough.
 - Every third of the bar breaks something off and makes the boss faster and meaner.
 - All of it is in F2 under BOSSES. `Damage bosses take` and `Rest between attacks` are the quickest ways to make the fight easier or harder.
 - To add a boss, write a script that extends `boss.gd` with a model and some moves, add it to `BOSSES` in `main.gd` and name it in a level.
 
-**Carburetor Charlie** (`charlie.gd`)
-- A red line on the ground shows where he is about to charge. Get a tower or the edge ramp in the way.
-- Short streams of missiles, longer each time he loses a carburettor.
-- After the first carburettor goes, his side pipes belch fire if you sit beside him.
+**Carburetor Charlie** (`charlie.gd`) changes with every carburettor he loses:
+1. A red line shows where he's about to charge. Get a tower or the edge ramp in the way. Short streams of missiles.
+2. His crew close in round him as a shield. Pull one away and hit him through the gap. His side pipes belch fire if you sit beside him.
+3. On fire: faster, charges twice, leaves burning oil (jump it), and spins out far more easily.
+
+**The Sparkplug Twins**, Zip and Zap (`twins.gd`), share one bar.
+- They weave round each other, then split and sweep a live wire back at Luke. Jump it, or whip it as it arrives (Q or E).
+- If it catches him they hang on either side: he's slower, his steering wanders and they shock him. They aren't looking where they're going, so steer one into something, or someone. After seven seconds they let go with a big one.
+- A twin who's been smashed cartwheels off, and the other goes back for them. That's the time to grab one. Throwing one into the other is the best hit of all.
+
+**Big Bertha's Mother** (`mother.gd`) is plated all round. The plan of her armour is at the end of her bar.
+- Hit a plate with something heavy (crew, a missile sent back, a tower she swipes by mistake) and it comes loose and blinks. Hook it from that side and pull, and it rips off.
+- Where it's gone the furnace shows, and there everything hurts her. Hooking a gap pulls her pipes out.
+- She leans before she swipes, drops mines when he's behind her, and has an oven full of missiles. With a third left every plate shakes loose.
+
+**Gasoline Gemma** (`gemma.gd`) rides like Luke.
+- When she winds up her whip a ring closes on her side of the screen. Q or E as it closes tangles her; then grab her and throw her into something. Miss it and she slings him. Q or E also cuts him loose.
+- She swings round posts and comes straight at him, and burns the road in front of him.
+- With a third left she sends the crew home and it's just the two of them.
+
+**The Juggernaut** (`juggernaut.gd`), with Gemma on Luke's side (`friend.gd`).
+- Three cores behind hatches. Stella opens them one at a time; a thrown trooper or a big rocket sent back blows one open too.
+- Hook an open core and pull. Gemma takes the other side and pulls the opposite way. Turbo helps.
+- With all three out: hook Gemma, and she throws him straight through it.
+
+`light.gd` is what the Twins and Gemma share: bosses on bikes, who can be thrown about.
+
+**How hard are they?** A test bot that plays roughly like someone new, and never parries a bat, was run against each of them on NORMAL. It beat Charlie 13 times in 16, the Twins 5 in 8, Mother 6 in 14, Gemma 3 in 8 and the Juggernaut 3 in 8. Its wins took between 40 seconds and three and a half minutes. If one feels wrong, change `stamina` at the top of its file, or `soft` for its level (how hard the crew and rockets hit).
+
+## The story
+- Commander Redline of Turbo Command has Luke delivering crystals to outposts "cut off by the Backfires". In fact Redline cut the power himself, and the crystals are going into the Juggernaut, one machine to own every road there is.
+- Gemma was Turbo Command's best rider and taught Stella to drive. She found out, and left. The Backfires are what she built instead. Stella was told she'd sold them out.
+- It comes out a line at a time over the radio, and in a short scene after each boss (`story.gd`). Space hurries a scene along and Esc skips it.
+- Every line is in `levels.gd`: `radio` when a level starts, `scene` and `won` after its boss. What the bosses shout is at the top of, or inside, their own files. All of it is easy to change if it clashes with the bigger story.
 
 ## Luke's health
-Bats, rockets and crashes fill the danger bar. It heals slowly, and only after three seconds without a knock. Both numbers are at the top of F2.
+Bats, rockets and crashes fill the danger bar. On EASY it heals slowly, and only after three seconds without a knock. On NORMAL only crystals do it. The numbers are at the top of F2.
 
 ## Decided
 - Set in Luke's golden era, before he is knighted: goggles, scarf, chequers, jetbike.
 - He carries turbo crystals to besieged outposts. "You're our only hope!"
-- Battle zone (rough ring), then tunnel dash, then the next zone. Every fifth zone: a boss and an outpost saved.
-- Rivals are The Backfires: hot leather and grease, led by Gasoline Gemma, with Carburetor Charlie as first boss.
+- Battle zone (rough ring), then tunnel dash, then the next zone. A boss every other zone, and an outpost saved.
+- Rivals are The Backfires: hot leather and grease, led by Gasoline Gemma, with Carburetor Charlie as first boss. The real villain is Commander Redline.
 - Art: Petty-style airbrushed pin-ups for the people. Neon zigzags, chrome and jet flame for everything else.
 - Luke's voice at Turbo Command is Stella. Gemma does the gloating when he's wiped out, and Charlie on his own level.
 - Single player first. Head-to-head maybe later.
 
 ## In the game so far
-Large zone with a vert ramp all the way round, drainage ditches, curved banks, big jumps, breakable walls and scrap towers. Tunnel dash with four slingshot corners, heat, all scarf moves, flame trail, raider pack with Bruisers and Rocketeers, ramps, barricades, fuel drums, crystals, scoring, combos, tuning menu.
+Large zone with a vert ramp all the way round, drainage ditches, curved banks, big jumps, breakable walls and scrap towers. Tunnel dash with four slingshot corners, heat, all scarf moves, flame trail, six kinds of raider, five bosses, a story with an ending, replays, two modes, ramps, barricades, fuel drums, crystals, scoring, combos, tuning menu.
 
 ## Not built yet
-Gasoline Gemma as a boss, outposts, leaderboard with initials, music during play and proper sound effects.
+Voices for the scenes after the opening, outposts you can see, leaderboard with initials, music during play and proper sound effects.
 
 ## The arena
 - About 1 km across. `Arena size` and `Ditch depth` in F2 change it (press Rebuild arena).
@@ -163,11 +229,12 @@ Gasoline Gemma as a boss, outposts, leaderboard with initials, music during play
 - The layout shifts from zone to zone.
 
 ## Questions to answer by playing
-1. Is the crash cam slow and wide enough now?
-2. Do the bowls and half-pipes keep the speed up, or get in the way?
-3. Does each new kind of raider change how you play?
-4. Charlie: is he about right now? Is throwing his crew at him fun?
-5. Do the levels ramp up too fast, or not enough? See `Speed-up per level`.
+1. Do the raiders feel like good riders who fall apart because of Luke? Or have they gone too calm? See `How well they drive`.
+2. NORMAL: are there enough crystals, and is each one worth going out of your way for?
+3. The Twins: is being tied up fun or annoying? `Twins: how hard they hang on` is the slider.
+4. Is it clear what to do about Mother's armour without reading this?
+5. Gemma: is the moment to whip fair?
+6. Does the last throw feel like an ending?
 
 ## Files
 | File | What it does |
@@ -175,8 +242,13 @@ Gasoline Gemma as a boss, outposts, leaderboard with initials, music during play
 | `tuning.gd` | Every slider and its default. Add a line, get a slider |
 | `player.gd` | Handling, heat and scarf moves |
 | `raider.gd`, `pack.gd`, `rocket.gd` | Raiders, their formation, rockets |
-| `boss.gd`, `charlie.gd` | What all bosses share, and Carburetor Charlie |
-| `flames.gd` | Fire trail |
+| `boss.gd`, `light.gd` | What all bosses share, and what the ones on bikes share |
+| `charlie.gd`, `twins.gd`, `mother.gd`, `gemma.gd`, `juggernaut.gd` | The bosses |
+| `friend.gd` | Gemma on Luke's side |
+| `cord.gd` | Live wires and whips |
+| `story.gd` | The scenes after each boss, and the ending |
+| `replay.gd` | Recording and the replay |
+| `flames.gd` | Fire trails, his and theirs |
 | `levels.gd` | Every level's layout, colours and line-up |
 | `terrain.gd` | Shape of the ground: ditches, banks, bowls, half-pipes |
 | `world.gd` | Vert ramp, obstacles, tunnel and collisions |

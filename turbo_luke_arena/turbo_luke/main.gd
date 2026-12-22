@@ -845,7 +845,7 @@ func _contacts(dt: float) -> void:
 				if closing > 9.0:
 					sfx.play("clang")
 					shake(0.25)
-					player.hurt(closing * 0.15)
+					player.hurt(minf(closing * 0.15, 7.0)) # a twin coming the other way shouldn't be the end of him
 					fx.burst(player.spot() + n * 1.5 + Vector3.UP, 10, K.GOLD, 15)
 	# a raider thrown into its mates takes them down with it
 	for a in raiders:

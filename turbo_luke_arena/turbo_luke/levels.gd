@@ -36,7 +36,7 @@ const LEVELS := [
 		"ground": ["041520", "0d3442"], "grid": "2ee6f2", "zig": "ff7a3d", "wall": ["082a42", "1d8a94"],
 	},
 	{
-		"seed": 5, "name": "CHARLIE'S PIT", "kills": 0, "size": 5, "boss": "charlie", "villain": "CHARLIE", "soft": 0.7, "card": "TOO HEAVY TO TIP.  THROW HIS CREW AT HIM",
+		"seed": 5, "name": "CHARLIE'S PIT", "kills": 0, "size": 5, "boss": "charlie", "villain": "CHARLIE", "soft": 0.9, "card": "TOO HEAVY TO TIP.  THROW HIS CREW AT HIM",
 		"scene": [["CHARLIE", "Beaten. By a man in a SCARF. Mother was right about me."], ["LUKE", "Outpost's got its lights back, Stella. Where next?"], ["COMMAND", "You're a marvel! The Commander says keep those crystals coming."], ["GEMMA", "And did the Commander say what they're FOR, handsome?"]],
 		"won": [["COMMAND", "Outpost saved! Tunnel's open, Luke. Go, go, go!"], ["GEMMA", "You broke my favourite, Turbo Luke. Now I'm interested."]],
 		"radio": [["CHARLIE", "Name's Carburetor Charlie. Three carbs, no brakes, and I never lose."], ["COMMAND", "He's too heavy to tip, Luke. Throw his own crew at him!"]],
@@ -67,7 +67,7 @@ const LEVELS := [
 		"ground": ["1a0b22", "47233f"], "grid": "ffb52e", "zig": "35e6d5", "wall": ["42133a", "c94c80"],
 	},
 	{
-		"seed": 6, "name": "THE SUBSTATION", "kills": 0, "size": 2, "boss": "twins", "villain": "TWINS", "soft": 0.6, "card": "THEY'LL TIE YOU UP.  SCRAPE ONE OFF ON SOMETHING",
+		"seed": 6, "name": "THE SUBSTATION", "kills": 0, "size": 2, "boss": "twins", "villain": "TWINS", "soft": 0.5, "card": "THEY'LL TIE YOU UP.  SCRAPE ONE OFF ON SOMETHING",
 		"scene": [["ZIP", "That was the best day EVER!"], ["ZAP", "Second best! Remember the generator?"], ["LUKE", "Who wired you two up like this?"], ["ZIP", "Nice man! Shiny buttons!"], ["ZAP", "Bzzt! We weren't supposed to SAY!"], ["COMMAND", "Shiny buttons...?"]],
 		"radio": [["ZIP", "Hello, handsome! Bzzt! We're Zip..."], ["ZAP", "...and Zap! She licked the plug first!"], ["ZIP", "HE licked it first! Come here, come here, come here!"]],
 		"won": [["ZAP", "Again! AGAIN! Do it again!"], ["COMMAND", "Power's back on at the Substation. Luke... Gemma's been calling our private line. I hung up."], ["GEMMA", "Ask her who built the cage they kept those two in, Luke. It wasn't me."]],
@@ -119,7 +119,7 @@ const LEVELS := [
 		"ground": ["180612", "401028"], "grid": "ff4a5a", "zig": "ffd23c", "wall": ["3a0a26", "c8284a"],
 	},
 	{
-		"seed": 9, "name": "THE LAST GASOLINE", "kills": 0, "size": 4, "boss": "gemma", "villain": "GEMMA", "soft": 0.55, "card": "SHE CAN GRAB YOU, TOO.  WHIP HER BACK",
+		"seed": 9, "name": "THE LAST GASOLINE", "kills": 0, "size": 4, "boss": "gemma", "villain": "GEMMA", "soft": 0.5, "card": "SHE CAN GRAB YOU, TOO.  WHIP HER BACK",
 		"scene": [["GEMMA", "Go on, then. Finish it. You're wearing his colours."], ["LUKE", "You ride like one of us."], ["GEMMA", "I WAS one of you. Ask Stella who taught her to drive."], ["COMMAND", "Gemma? They told me you'd sold us out!"], ["GEMMA", "I found out what the crystals are for. He's building the Juggernaut. One machine, to own every road there is."], ["REDLINE", "And Luke has just delivered the last one it needed. Good boy."], ["LUKE", "Stella. Gemma. Anybody fancy one more ride?"]],
 		"radio": [["GEMMA", "No more messing about, handsome. You and me."], ["COMMAND", "That bike... Luke, that's one of OURS."], ["GEMMA", "She recognises it! Hello, Stella. It's been a while."]],
 		"won": [],
@@ -132,12 +132,12 @@ const LEVELS := [
 		"ground": ["0a0518", "240c40"], "grid": "ff2f8a", "zig": "ffd9f0", "wall": ["220a40", "a0288a"],
 	},
 	{
-		"seed": 10, "name": "TURBO COMMAND", "kills": 0, "size": 4, "boss": "juggernaut", "villain": "REDLINE", "soft": 0.5, "card": "HOOK A CORE.  GEMMA PULLS THE OTHER WAY",
+		"seed": 10, "name": "TURBO COMMAND", "kills": 0, "size": 5, "boss": "juggernaut", "villain": "REDLINE", "soft": 0.75, "card": "HOOK A CORE.  GEMMA PULLS THE OTHER WAY",
 		"scene": [["REDLINE", "I made you, Luke. I painted my NAME on that bike!"], ["LUKE", "Then you can have the paint back."], ["COMMAND", "The outposts are lighting up. All of them. You did it! You BOTH did it!"], ["GEMMA", "Not bad, handsome. Same time tomorrow?"], ["ZIP", "Can we be good guys now?"], ["ZAP", "Can we be good guys with EXPLOSIONS?"], ["LUKE", "Stella, better put the kettle on. We're bringing friends."]],
 		"last": true,
 		"radio": [["REDLINE", "Turbo Luke. My best delivery boy. Hand over the crystals, son."], ["GEMMA", "I'll take the left. You take the right. Try to keep up."], ["COMMAND", "I'm switching off his shields from in here. Get him, both of you!"]],
 		"won": [],
-		"foes": {"trooper": 4}, "new": "",
+		"foes": {"trooper": 5}, "new": "",
 		"ditch": false, "river": false, "berms": 7,
 		"parks": [{"kind": "bowl", "at": [0, 0], "r": 110, "v": 20, "skirt": 54, "mouths": [0, 90, 180, 270]}],
 		"waves": [], "boxes": [{"at": [260, 0], "top": 12, "side": 20, "h": 7}, {"at": [-260, 0], "top": 12, "side": 20, "h": 7}],

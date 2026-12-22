@@ -16,7 +16,7 @@ var cores: Array[Node3D] = []
 var hatches: Array[MeshInstance3D] = []
 var state_of := [0, 0, 0]
 var open_t := [0.0, 0.0, 0.0]
-var hatch_t := 7.0 # until Stella gets another open
+var hatch_t := 10.0 # until Stella gets another open
 var tied_to := -1
 var rip := 0.0
 var gemma = null
@@ -169,7 +169,7 @@ func tear(i: int) -> void:
 	g.moment(self, 6, "CORE RIPPED OUT!")
 	g.score_up(5000, "%s RIPPED OUT!" % CORES[i][0], K.TEAL)
 	go("stunned", 2.6)
-	hatch_t = 4.5
+	hatch_t = 9.0
 	var n := left()
 	super.take(maxf(0.0, hp - [12.0, 33.0, 66.0][n]) * stamina / T.v.boss_damage)
 	if n == 2:
@@ -232,7 +232,7 @@ func _held(dt: float, p) -> void:
 	if gemma != null:
 		gemma.hold_on = cores[i].global_transform * Vector3(-3.0, 0.5, 0)
 	var together: bool = gemma != null and K.flat(gemma.pos - pos).length() < 60.0
-	rip += dt * (0.30 if together else 0.12) * (1.0 + 0.5 * p.strain + (0.45 if p.turbo_on else 0.0))
+	rip += dt * (0.21 if together else 0.09) * (1.0 + 0.5 * p.strain + (0.45 if p.turbo_on else 0.0))
 	if rip >= 1.0:
 		tear(i)
 		return
@@ -405,7 +405,7 @@ func _hatches(dt: float) -> void:
 		if can.is_empty():
 			return
 		var pick: int = can.pick_random()
-		open_up(pick, 24.0)
+		open_up(pick, 19.0)
 		g.say(["LEFT HATCH OPEN!", "RIGHT HATCH OPEN!", "REAR HATCH OPEN!"][pick], K.TEAL, 1.6)
 		if g.radio_q.is_empty() and said_t <= 0.0:
 			said_t = 16.0
