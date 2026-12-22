@@ -11,6 +11,8 @@ var turn := 0
 var at := 0
 var clock := 0.0
 var fire: ShaderMaterial
+var foe := false # laid by the other side: burns Luke, leaves them alone
+var last := 2.2 # how long each patch burns
 
 func setup(game) -> void:
 	g = game
@@ -37,13 +39,14 @@ func clear() -> void:
 func drop(p: Vector3, area: int, yaw: float) -> void:
 	if list.size() >= MAX:
 		list.pop_front()
-	list.append({"p": p, "area": area, "t": T.v.flame_time})
-	if g.flames == self:
-		g.deck.log_it("flame", [p, area, yaw])
+	var time: float = last if foe else T.v.flame_time
+	list.append({"p": p, "area": area, "t": time})
+	if g.flames == self or g.oil == self:
+		g.deck.log_it("oil" if foe else "flame", [p, area, yaw])
 	var x: Transform3D = g.world.place(p, area, yaw)
 	var seed_ := randf()
 	for j in TONGUES:
-		multimesh.set_instance_transform(at * TONGUES + j, Transform3D(Basis(x.basis.x, x.basis.y, Vector3(clock, T.v.flame_time, seed_)), x.origin))
+		multimesh.set_instance_transform(at * TONGUES + j, Transform3D(Basis(x.basis.x, x.basis.y, Vector3(clock, time, seed_)), x.origin))
 	at = (at + 1) % MAX
 
 func tick(dt: float) -> void:
@@ -53,6 +56,9 @@ func tick(dt: float) -> void:
 		if list[i].t <= 0.0:
 			list.remove_at(i)
 	turn += 1
+	if foe:
+		_scorch(dt)
+		return
 	var reach: float = T.v.flame_width
 	var n := 0
 	for r in g.raiders:
@@ -73,6 +79,17 @@ func tick(dt: float) -> void:
 				if f.area < 2 and f.p.distance_squared_to(o.p) < 16.0:
 					g.boom_drum(o, false)
 					break
+
+func _scorch(dt: float) -> void:
+	var p = g.player
+	if g.state != "play" or p.pos.y > 2.6 + g.world.ground(p.pos, p.area):
+		return # jumped it
+	for f in list:
+		if f.area == p.area and Vector2(p.pos.x - f.p.x, p.pos.z - f.p.z).length() < T.v.flame_width * 0.75:
+			p.hurt(T.v.oil_burn * dt)
+			if randf() < dt * 20.0:
+				g.fx.burst(p.spot() + Vector3.UP, 3, K.PINK, 12)
+			break
 
 func draw() -> void:
 	fire.set_shader_parameter("clock", clock)

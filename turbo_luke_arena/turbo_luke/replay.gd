@@ -26,7 +26,7 @@ const STATES := ["ride", "windup", "swing", "held", "loose", "tumble", "burning"
 enum {GAME, FOLLOW, FLY, ABOVE}
 const CAMS := ["As played", "Follow", "Fly about", "From above"]
 const SPEEDS := [0.1, 0.25, 0.5, 1.0, 2.0, 4.0]
-const KINDS := {"bruiser": "Bruiser", "rocketeer": "Rocketeer", "skimmer": "Skimmer", "bertha": "Bertha", "hornet": "Hornet", "miner": "Mine layer"}
+const KINDS := {"friend": "Gemma", "juggernaut": "The Juggernaut", "bruiser": "Bruiser", "rocketeer": "Rocketeer", "skimmer": "Skimmer", "bertha": "Bertha", "hornet": "Hornet", "miner": "Mine layer"}
 
 var g
 var on := false
@@ -54,6 +54,7 @@ var luke := {}
 var fx2: Node3D
 var gl2: Node3D
 var fire2: MultiMeshInstance3D
+var oil2: MultiMeshInstance3D
 var scarf2: MeshInstance3D
 var mines := {}
 var was_at := 0.0 # where the playhead was last frame
@@ -149,10 +150,10 @@ func record() -> void:
 		tip = p.scarf.pts[p.scarf.pts.size() - 1]
 	f.append_array([p.jet_long, p.heat, 100.0 - p.caught, p.speed(), 1.0 if g.state == "play" else 0.0, hook, tip.x, tip.y, tip.z])
 	f.append(g.boss.hp if g.boss != null and is_instance_valid(g.boss) else -1.0)
-	for r in g.raiders:
+	for r in g.raiders + g.pals:
 		if not is_instance_valid(r) or r.dead:
 			continue
-		f.append(_role(r, r.casting if r.kind == "boss" else r.kind))
+		f.append(_role(r, r.casting if r.kind in ["boss", "pal"] else r.kind))
 		_where(f, r.body.global_transform)
 		var idea: int = tape.thoughts.find(r.doing)
 		if idea < 0:
@@ -321,6 +322,13 @@ func _load(t: Dictionary) -> void:
 	g.add_child(fire2)
 	fire2.setup(g)
 	fire2.layers = STAGE
+	oil2 = Flames.new()
+	g.add_child(oil2)
+	oil2.foe = true
+	oil2.last = 5.0
+	oil2.setup(g)
+	oil2.fire.set_shader_parameter("foe", 1.0)
+	oil2.layers = STAGE
 	# Luke
 	var b: Node3D = g.player.body.duplicate(0)
 	stage.add_child(b)
@@ -350,13 +358,14 @@ func _load(t: Dictionary) -> void:
 	_show(0.0)
 
 func _strike() -> void:
-	for n in [stage, fx2, gl2, fire2]:
+	for n in [stage, fx2, gl2, fire2, oil2]:
 		if n:
 			n.queue_free()
 	stage = null
 	fx2 = null
 	gl2 = null
 	fire2 = null
+	oil2 = null
 	ghosts.clear()
 	mines.clear()
 	for n in put_by:
@@ -485,8 +494,9 @@ func _show(dt: float) -> void:
 	if moved > 0.0 or cut:
 		scarf2.tick(maxf(moved, 0.001), neck, 3.6, v, ["loose", "grab", "swipe"][hook], tip, now)
 	fx2.tick(moved)
-	fire2.clock += moved
-	fire2.draw()
+	for f in [fire2, oil2]:
+		f.clock += moved
+		f.draw()
 	_camera(dt, a, b, k)
 	scarf2.draw(g.cam.position, h, now)
 	was_at = now
@@ -499,6 +509,7 @@ func _events(cut: bool) -> void:
 		# jumped: work out the state of everything from the start of the tape
 		fx2.clear()
 		fire2.clear()
+		oil2.clear()
 		for id in mines:
 			mines[id].queue_free()
 		mines.clear()
@@ -528,6 +539,12 @@ func _events(cut: bool) -> void:
 			"flame":
 				if now - e.t < T.v.flame_time and not cut:
 					fire2.drop(e.args[0], e.args[1], e.args[2])
+			"oil":
+				if now - e.t < 5.0 and not cut:
+					oil2.drop(e.args[0], e.args[1], e.args[2])
+			"gem":
+				if now - e.t < 14.0:
+					mines[e.args[0]] = w.loose_gem(e.args[1], stage)
 			"gate":
 				w.door.position.y = -90.0
 			"mark", "hurt", "wreck", "words":

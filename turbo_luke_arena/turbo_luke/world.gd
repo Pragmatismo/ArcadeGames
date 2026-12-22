@@ -371,6 +371,25 @@ func add_mine(p: Vector3) -> void:
 				cells[k] = []
 			cells[k].append(o)
 
+## Crystals knocked out of a boss. They lie about for a while, and count like any others.
+func spill(p: Vector3, n: int) -> void:
+	for i in n:
+		var a := TAU * i / n + randf() * 0.5
+		var q := K.flat(p) + Vector3(cos(a), 0, sin(a)) * randf_range(9.0, 20.0)
+		if rho(q) > -2.0:
+			continue
+		q.y = ground(q) + 1.5
+		var o := {"p": q, "kind": "gem", "node": loose_gem(q, self), "dead": false, "back": 0.0, "loose": 14.0, "id": mine_n}
+		mine_n += 1
+		gems.append(o)
+		if deck:
+			deck.log_it("gem", [o.id, q])
+
+func loose_gem(q: Vector3, parent: Node3D) -> Node3D:
+	var m := Models.put(parent, Models.mesh("props", "crystal"), look.one("crystal"))
+	m.position = q
+	return m
+
 func _drop(o: Dictionary) -> void:
 	o.dead = true
 	o.back = 999999.0
@@ -397,6 +416,14 @@ func tick(dt: float, t: float) -> void:
 				_drop(m)
 			m.node.queue_free()
 			drums.remove_at(i)
+	for i in range(gems.size() - 1, -1, -1):
+		var c := gems[i]
+		if not c.has("loose"):
+			break # always at the end
+		c.loose -= dt
+		if c.loose <= 0.0 or c.dead:
+			c.node.queue_free()
+			gems.remove_at(i)
 	for list in [bars, drums, gems, bricks]:
 		for o in list:
 			if o.dead:

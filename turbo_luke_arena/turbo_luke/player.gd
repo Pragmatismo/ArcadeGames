@@ -355,6 +355,8 @@ func _knock(damage: float) -> void:
 	hurt(damage)
 
 func hurt(d: float) -> void:
+	if g.boss != null and is_instance_valid(g.boss) and g.boss.mode == "dying":
+		return # he has already won
 	if d > 1.0:
 		g.deck.log_it("hurt", [d])
 	caught = minf(100.0, caught + d)
@@ -373,13 +375,15 @@ func _scan() -> void:
 	var rt := right()
 	var me: Vector3 = g.world.lift(pos, area)
 	var top := {-1.0: INF, 1.0: INF}
-	for list in [g.world.posts, g.raiders]:
+	for list in [g.world.posts, g.raiders, g.pals.filter(func(o): return o.ready_to_throw)]:
 		for o in list:
 			var is_post: bool = typeof(o) == TYPE_DICTIONARY
 			if not is_post and (o.state == "burning" or o.dead or not g.world.same(o.area, area)):
 				continue
-			var d: Vector3 = K.flat((o.p if is_post else o.pos) - pos)
+			var d: Vector3 = K.flat((o.p if is_post else o.nearest(pos)) - pos)
 			var l := d.length()
+			if not is_post and o.kind == "boss":
+				l = maxf(l - o.rad + 2.0, 1.1) # the big ones are closer than their middles
 			var odd: bool = vert_air or area >= 2 or (not is_post and o.area >= 2)
 			if l > r * (3.0 if odd else 1.7) or l < 1.0:
 				continue
@@ -530,7 +534,7 @@ func _grab(o, s: float) -> void:
 	swing = 0.0
 	taut = false
 	strain = 0.0
-	rope = K.flat((o.p if on_post() else o.pos) - pos).length()
+	rope = K.flat((o.p if on_post() else o.nearest(pos)) - pos).length()
 	g.sfx.play("whip")
 	if has_raider():
 		o.grabbed()
@@ -538,7 +542,7 @@ func _grab(o, s: float) -> void:
 func hook_pos() -> Vector3:
 	if on_post():
 		return hook.p + Vector3.UP * 3.0
-	return hook.spot() + Vector3.UP * (2.4 if hook.kind != "boss" else 6.0)
+	return hook.tie_point()
 
 ## Called when a raider is finished off, so the scarf comes free.
 func drop(r) -> void:
@@ -570,10 +574,14 @@ func _scarf_pull(dt: float) -> void:
 ## so Luke has to use his speed and line to drag it where he wants.
 func _tug(dt: float) -> void:
 	var gap: Vector3 = g.world.between(self, hook)
+	if hook.long > 0.0:
+		gap += hook.nearest(pos) - hook.pos
 	var to: Vector3 = K.flat(gap)
 	var dist := to.length()
 	var n := to / maxf(dist, 0.01)
-	rope = maxf(minf(rope, dist + 1.5) - T.v.tug_reel * (1.5 if turbo_on else 1.0) * (2.0 if hook.state == "tumble" else 1.0) * dt, 13.0 if hook.state == "tumble" else 2.3 + hook.rad)
+	var giant: bool = hook.long > 0.0 # nobody reels in a truck: the scarf is a tow line, and he leans on it
+	var reel: float = T.v.tug_reel * (0.25 if giant else 1.0)
+	rope = maxf(minf(rope, dist + 1.5) - reel * (1.5 if turbo_on else 1.0) * (2.0 if hook.state == "tumble" else 1.0) * dt, 13.0 if hook.state == "tumble" else (9.0 if giant else 2.3) + hook.rad)
 	var apart: float = (hook.vel - vel).dot(n)
 	var stretch := maxf(0.0, dist - rope)
 	var pull := 0.0
@@ -582,21 +590,28 @@ func _tug(dt: float) -> void:
 	strain = lerpf(strain, pull / maxf(T.v.tug_power, 1.0), 1.0 - exp(-10.0 * dt))
 	taut = stretch > 0.0
 	# the scarf can turn Luke or slow him, never speed him up
-	vel = (vel + n * pull * T.v.tug_luke * clampf(hook.weight, 0.6, 2.2) * dt).limit_length(vel.length())
+	vel = (vel + n * pull * T.v.tug_luke * (0.8 if giant else clampf(hook.weight, 0.6, 2.2)) * dt).limit_length(vel.length())
+	if giant:
+		# carried along beside it, so he can put everything into pulling
+		var f: Vector3 = K.fwd(hook.yaw)
+		var slip: float = (hook.vel - vel).dot(f) + (hook.pos + hook.tie_ahead() * f - pos).dot(f) * 1.2
+		vel += f * clampf(slip, -40.0, 60.0) * (1.0 - exp(-3.0 * dt))
+		yaw = lerp_angle(yaw, hook.yaw + hook_side * 0.16, 1.0 - exp(-2.5 * dt))
 	hook.vel -= n * pull / (T.v.raider_weight * hook.weight) * dt * (3.0 if hook.state == "tumble" else 1.0)
 	# pulling across its path tips it over much faster than pulling along it
 	var across := absf(n.dot(K.right(hook.yaw)))
 	hook.unbalance(strain * (0.3 + 0.7 * across) * T.v.topple_rate * (1.3 if turbo_on else 1.0) * dt, hook_side)
 	if hook == null:
 		return
-	if dist < 18.0 and hook.state != "tumble":
+	if dist < 18.0 and hook.state != "tumble" and not giant:
 		# close in, it gets dragged up level with him so they wrestle side by side
 		var beside: Vector3 = pos + right() * hook_side * (3.1 + hook.rad) + fwd() * 2.0
 		var near := 1.0 - clampf((dist - 6.0) / 12.0, 0.0, 1.0)
 		var want: Vector3 = vel + K.flat(beside - hook.pos) * 3.0
 		hook.vel = hook.vel.lerp(want, 1.0 - exp(-near * 7.0 / (T.v.raider_weight * hook.weight) * dt))
 	# the pull drags his nose round a little, so you have to fight it
-	yaw -= n.dot(right()) * pull * T.v.tug_luke / maxf(speed(), 20.0) * 0.45 * dt
+	if not giant:
+		yaw -= n.dot(right()) * pull * T.v.tug_luke / maxf(speed(), 20.0) * 0.45 * dt
 	if strain > 0.75 and randf() < dt * 14.0:
 		g.shake(0.08)
 		g.sfx.play("creak")

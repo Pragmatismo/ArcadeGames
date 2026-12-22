@@ -1,6 +1,9 @@
 extends "boss.gd"
 ## Carburetor Charlie. Three carburettors, no brakes. The rules for hurting him are in boss.gd;
 ## this is what he looks like and how he fights.
+##   With three carburettors he fights as below. With two, his crew ride in close as a shield, and there are
+##   gaps only where one has been pulled away. With one, the engine's on fire: he's faster, charges twice, and
+##   leaves burning oil, but he's far easier to spin out.
 ##   rev and charge: a red line shows where he's going. Get something solid in the way.
 ##   missiles: a short stream, longer as he gets angrier.
 ##   belch: fire out of the side pipes if you sit beside him. Not until he has lost a carburettor.
@@ -10,6 +13,8 @@ var fires: Array[MeshInstance3D] = []
 var aim_yaw := 0.0
 var line: MeshInstance3D
 const CARB_Y := 4.3
+var again := 0 # charges still to come in this run-up
+var drip := 0.0
 
 func setup(game, _k: String) -> void:
 	g = game
@@ -17,6 +22,7 @@ func setup(game, _k: String) -> void:
 	casting = "charlie"
 	title = "CARBURETOR CHARLIE"
 	about = {"scale": 1.0, "tough": 1.0, "weight": 7.0, "fast": 1.05, "agile": 0.75, "hit": 2.0, "reach": 1.6, "gap": 1.4, "score": 0, "hull": "c22a12", "lamp": "ffc93c"}
+	stamina = 1.7
 	rad = 5.2
 	weight = 7.0
 	body = Node3D.new()
@@ -62,7 +68,19 @@ func go(m: String, t: float) -> void:
 	super(m, t)
 	line.visible = m == "rev"
 
+func goal() -> String:
+	if parts == 2:
+		return "PULL HIS GUARDS AWAY" if guards() > 2 else "NOW!  THROUGH THE GAP"
+	return "SPIN HIM OUT!" if parts == 1 else "THROW HIS CREW AT HIM"
+
+func unbalance(amount: float, side: float) -> void:
+	super(amount * (1.9 if parts <= 1 else 1.0), side)
+
 func _tips() -> Array:
+	if parts == 2:
+		return ["Hook a guard and haul him off, Luke! Then hit the gap!", "Throw one guard into another. Skittles!"]
+	if parts == 1:
+		return ["Grab him while he's charging. He'll go like a top!", "He can hardly steer. Get him near something solid!"]
 	return ["Hook one of his crew and throw them at him, Luke!", "Haul him sideways till he spins out!",
 		"When he lines up a charge, get a tower between you!", "Leave him some fire to drive through!"]
 
@@ -71,15 +89,24 @@ func _lose_part() -> void:
 	c.visible = false
 	g.part_off(self, c.global_position, "CARBURETTOR BLOWN!")
 	if parts == 2:
-		g.radio("CHARLIE", "That was a birthday present!")
+		guarded = true
+		g.radio("CHARLIE", "That was a birthday present! Crew! Tuck in round me, nice and tight!")
+		g.radio("COMMAND", "They're shielding him! Pull one away to make a gap!")
 	elif parts == 1:
-		g.radio("CHARLIE", "ONE carb left! You've made me angry now, pretty boy.")
+		guarded = false
+		g.radio("CHARLIE", "I'M ON FIRE! Ha! You think that slows me down?")
+		g.radio("COMMAND", "He's leaking burning oil. Jump it! He'll spin easily now!")
 
 func _last_words() -> void:
 	g.radio("CHARLIE", "My carbs! My beautiful carbs! GEMMAAAA!")
 
 func _drive(dt: float, p, d: Vector3, dist: float) -> void:
-	var fast: float = T.v.boss_speed * (1.0 + 0.07 * (stage() - 1))
+	var fast: float = T.v.boss_speed * (1.0 + [0.0, 0.05, 0.22][stage() - 1])
+	if parts == 1 and grounded and area == 0 and mode in ["chase", "charge"]:
+		drip -= vel.length() * dt
+		if drip <= 0.0:
+			drip = 5.0
+			g.oil.drop(pos - K.fwd(yaw) * 6.0, area, yaw)
 	match mode:
 		"chase":
 			# hunts him down, coming up alongside rather than sitting on his tail
@@ -108,6 +135,12 @@ func _drive(dt: float, p, d: Vector3, dist: float) -> void:
 				g.fx.burst(at + Vector3.UP, 3, K.ORANGE, 16)
 			if g.world.rho(pos) > 6.0:
 				_crashed("INTO THE WALL!")
+			elif mt <= 0.0 and again > 0 and g.world.same(area, p.area):
+				again -= 1
+				aim_yaw = K.yaw_of(d)
+				go("rev", 0.85)
+				g.sfx.play("rev")
+				g.say("HE'S COMING BACK ROUND!", K.PINK, 1.0)
 			elif mt <= 0.0:
 				go("chase", 0.0)
 				next_move = _rest()
@@ -133,6 +166,7 @@ func _choose(p, d: Vector3, dist: float) -> void:
 		g.say("GET CLEAR OF HIS PIPES!", K.ORANGE, 1.0)
 	elif dist > 28.0 and dist < 170.0 and p.area == 0 and roll < 0.6:
 		aim_yaw = K.yaw_of(d)
+		again = 1 if parts == 1 else 0
 		go("rev", [2.0, 1.7, 1.45][stage() - 1])
 		g.sfx.play("rev")
 		g.say("HE'S GOING TO CHARGE!", K.PINK, 1.2)
@@ -157,6 +191,8 @@ func _pose(dt: float) -> void:
 	body.rotation.x = lerpf(body.rotation.x, clampf(atan2(vy, maxf(vel.length(), 14.0)), -0.4, 0.4) + (0.1 if mode == "rev" else 0.0), 1.0 - exp(-7.0 * dt))
 	body.rotation.z = lerpf(body.rotation.z, 0.12 * sin(g.time * 22.0) if shake else 0.0, 1.0 - exp(-10.0 * dt))
 	# smokes more the worse he's hurt
+	if parts == 1 and randf() < dt * 30.0:
+		g.fx._put(g.fx.FIRE, body.global_transform * Vector3(randf_range(-1, 1), 4.6, -5.5 + randf() * 3.0), Vector3.UP * 7.0 + vel * 0.7, randf_range(1.0, 1.7), 0.5, Color("ff7a1f"), 1.0, -5.0, 1.0, randf_range(-2, 2))
 	if worn > 0.3 and randf() < dt * 14.0 * worn:
 		g.fx.smoke(at + Vector3.UP * 6.0, 1)
 	for fl in fires:

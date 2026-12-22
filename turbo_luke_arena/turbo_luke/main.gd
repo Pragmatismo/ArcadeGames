@@ -11,7 +11,9 @@ const Terrain = preload("terrain.gd")
 const Player = preload("player.gd")
 const Raider = preload("raider.gd")
 const Rocket = preload("rocket.gd")
-const BOSSES := {"charlie": preload("charlie.gd")}
+const Twins = preload("twins.gd")
+const BOSSES := {"charlie": preload("charlie.gd"), "twins": Twins, "zip": Twins, "zap": Twins, "mother": preload("mother.gd"), "gemma": preload("gemma.gd"),
+	"juggernaut": preload("juggernaut.gd"), "friend": preload("friend.gd")}
 const Levels = preload("levels.gd")
 const Pack = preload("pack.gd")
 const Flames = preload("flames.gd")
@@ -24,7 +26,8 @@ const Controls = preload("controls.gd")
 const Views = preload("views.gd")
 const Intro = preload("intro.gd")
 const Replay = preload("replay.gd")
-const BEST_PATH := "user://turbo_luke_best.txt"
+const Story = preload("story.gd")
+const BEST_PATHS := ["user://turbo_luke_best.txt", "user://turbo_luke_best_normal.txt"] # EASY, NORMAL
 
 var world: Node3D
 var player: Node3D
@@ -35,13 +38,17 @@ var menu: Control
 var views: Control
 var intro: Control
 var deck: Control # the replay
+var story: Control # the scenes after each boss
 var cam := Camera3D.new()
 var raiders: Array = []
+var pals: Array = [] # anyone on Luke's side
 var rockets: Array = []
 var packs: Array = []
 var flames: MultiMeshInstance3D
+var oil: MultiMeshInstance3D # the bosses' burning trails
 var glints: Node3D
 var cam_up := Basis.IDENTITY
+var cam_room := 0.0 # a boss can ask the camera to stand further back, 0 to 1
 var cam_duel := 0.0 # eases to 1 while Luke is wrestling a raider
 var cam_side := Vector3.ZERO
 var cam_over := 0.0 # eases to 1 when a raider is blocking the view
@@ -94,6 +101,8 @@ var pad_aim := false
 var last_mouse := Vector2.ZERO
 
 var incoming := {-1.0: 0.0, 1.0: 0.0} # how close a rocket is on each side, 0 to 1
+var warning := {-1.0: "MISSILE!", 1.0: "MISSILE!"} # and what to call it
+var warned := {-1.0: 0.0, 1.0: 0.0} # the same for a boss's whip
 
 # switches in the F2 menu
 var peaceful := false
@@ -111,6 +120,12 @@ func _ready() -> void:
 	flames = Flames.new()
 	add_child(flames)
 	flames.setup(self)
+	oil = Flames.new()
+	add_child(oil)
+	oil.foe = true
+	oil.last = 5.0
+	oil.setup(self)
+	oil.fire.set_shader_parameter("foe", 1.0)
 	glints = Glints.new()
 	add_child(glints)
 	glints.setup(self)
@@ -132,17 +147,32 @@ func _ready() -> void:
 	intro = Intro.new()
 	intro.g = self
 	layer.add_child(intro)
+	story = Story.new()
+	story.g = self
+	layer.add_child(story)
 	menu = Menu.new()
 	menu.g = self
 	layer.add_child(menu)
 	deck = Replay.new()
 	deck.g = self
 	layer.add_child(deck)
-	if FileAccess.file_exists(BEST_PATH):
-		best = int(FileAccess.get_file_as_string(BEST_PATH))
+	_load_best()
 	new_game()
 	apply_style()
 	intro.start()
+
+func _load_best() -> void:
+	var path: String = BEST_PATHS[int(T.opts.mode)]
+	best = int(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else 0
+
+func set_mode(m: int) -> void:
+	if m == int(T.opts.mode):
+		return
+	T.opts.mode = m
+	T.save()
+	_load_best()
+	menu.paint_style()
+	sfx.play("beep")
 
 func _actions() -> void:
 	var list := {
@@ -221,7 +251,7 @@ func radio(who: String, words: String) -> void:
 func _prepare(z: int) -> void:
 	_finish_job()
 	next_ter = Terrain.new()
-	next_ter.setup(T.v.arena_size, z, T.v.ditch_depth, Levels.of(z))
+	next_ter.setup(T.v.arena_size, Levels.seed_of(z), T.v.ditch_depth, Levels.of(z))
 	next_job = WorkerThreadPool.add_task(next_ter.make_arrays)
 
 func _finish_job() -> void:
@@ -238,8 +268,9 @@ func _load_zone(sp: float) -> void:
 	look.wear(level)
 	if hud:
 		hud.forget()
-		hud.fetch("CHARLIE" if level.has("boss") else "GEMMA")
+		hud.fetch(level.get("villain", "GEMMA"))
 	boss = null
+	cam_room = 0.0
 	boss_t = 4.0
 	radio_q = level.radio.duplicate()
 	radio_t = -1.5
@@ -251,10 +282,16 @@ func _load_zone(sp: float) -> void:
 		r.queue_free()
 	for r in rockets:
 		r.queue_free()
+	for r in pals:
+		r.queue_free()
+	pals.clear()
+	if story:
+		story.clear()
 	raiders.clear()
 	rockets.clear()
 	packs.clear()
 	flames.clear()
+	oil.clear()
 	views.clear()
 	pile = 0
 	cam_up = Basis.IDENTITY
@@ -262,11 +299,11 @@ func _load_zone(sp: float) -> void:
 	world.deck = deck
 	add_child(world)
 	_finish_job()
-	var fits: bool = next_ter != null and next_ter.zone == zone and next_ter.size == T.v.arena_size and next_ter.depth == T.v.ditch_depth
+	var fits: bool = next_ter != null and next_ter.zone == Levels.seed_of(zone) and next_ter.size == T.v.arena_size and next_ter.depth == T.v.ditch_depth
 	if not fits:
 		next_ter = Terrain.new()
-		next_ter.setup(T.v.arena_size, zone, T.v.ditch_depth, level)
-	world.build(zone, next_ter, look)
+		next_ter.setup(T.v.arena_size, Levels.seed_of(zone), T.v.ditch_depth, level)
+	world.build(Levels.seed_of(zone), next_ter, look)
 	var y := -PI / 2.0
 	phase = "zone"
 	kills = 0
@@ -305,7 +342,7 @@ func _die() -> void:
 	slow_t = 0.5
 	if score > best:
 		best = score
-		var f := FileAccess.open(BEST_PATH, FileAccess.WRITE)
+		var f := FileAccess.open(BEST_PATHS[int(T.opts.mode)], FileAccess.WRITE)
 		if f:
 			f.store_string(str(best))
 	game_over.emit(score, zone)
@@ -321,29 +358,43 @@ func part_off(r, where: Vector3, words: String) -> void:
 	fx.debris(where, 40, K.GOLD)
 	slow_t = 0.6
 	shake(1.2)
-	player.caught = maxf(0.0, player.caught - 25.0)
+	if easy():
+		player.caught = maxf(0.0, player.caught - 25.0)
+	else:
+		world.spill(where, 7) # what they've been burning: Luke's crystals
 	score_up(3000, words, K.GOLD)
 	views.moment(r, 5, words)
 
 func boss_beaten(r) -> void:
 	r.dead = true
 	boss = null
-	for i in 6:
-		fx.explode(r.spot() + Vector3(randf_range(-7, 7), randf_range(0, 7), randf_range(-7, 7)), 2.4)
+	cam_room = 0.0
+	if r.blows_up:
+		for i in 6:
+			fx.explode(r.spot() + Vector3(randf_range(-7, 7), randf_range(0, 7), randf_range(-7, 7)), 2.4)
+	deck.log_it("wreck", [r.spot(), "BEATEN!", r.casting, true])
 	slow_t = 1.4
 	shake(1.6)
 	r.queue_free()
+	for o in pals:
+		o.boss = null
+	for o in chiefs(): # a twin goes with the other twin
+		o.dead = true
+		fx.explode(o.spot() + Vector3.UP * 2.0, 2.4)
+		o.queue_free()
 	kills += 1
-	score_up(20000, r.title + " IS DONE FOR!", K.GOLD)
+	score_up(20000, r.title + " IS DONE FOR!" if r.blows_up else r.title + " GIVES UP!", K.GOLD)
 	msg_t = 3.0
-	radio("COMMAND", "Outpost saved! Tunnel's open, Luke. Go, go, go!")
-	radio("GEMMA", "You broke my favourite, Turbo Luke. Now I'm interested.")
-	# his crew lose their nerve all at once
+	for l in level.get("won", []):
+		radio(l[0], l[1])
+	# the crew lose their nerve all at once
 	for o in raiders:
-		if not o.dead and o != r:
+		if not o.dead and o.kind != "boss":
 			o.by_luke = 3.0
 			o.topple(1.0 if randf() < 0.5 else -1.0, 9)
 	open_tunnel()
+	if state == "play" and level.has("scene"):
+		story.soon(level.scene, level.get("last", false))
 
 func shake(a: float) -> void:
 	shake_amt = minf(1.6, shake_amt + a)
@@ -360,7 +411,13 @@ func _process(dt: float) -> void:
 	if deck.on:
 		deck.run(minf(dt, 0.1)) # the game waits
 		return
-	if Engine.get_process_frames() - deck.shut_at < 2:
+	if Engine.get_process_frames() - deck.shut_at < 2 or Engine.get_process_frames() - story.shut_at < 2:
+		return
+	if story.on:
+		story.run(minf(dt, 0.1))
+		sfx.hum(0.0, false, false, 0.0)
+		_camera(0.0, true)
+		hud.queue_redraw()
 		return
 	if Input.is_action_just_pressed("tl_replay"):
 		deck.toggle()
@@ -382,6 +439,11 @@ func _process(dt: float) -> void:
 			paused = false
 			new_game(zone if state == "dead" else 1) # carry on from the level you reached
 			return
+	if state in ["title", "dead"] and not menu.visible:
+		if Input.is_action_just_pressed("tl_left"):
+			set_mode(0)
+		elif Input.is_action_just_pressed("tl_right"):
+			set_mode(1)
 	if Input.is_action_just_pressed("tl_controls"):
 		next_controls()
 	if Input.is_action_just_pressed("tl_view"):
@@ -404,7 +466,7 @@ func _process(dt: float) -> void:
 	hud.queue_redraw()
 
 func halted() -> bool:
-	return paused or (menu.visible and menu.pause_game)
+	return paused or (menu.visible and menu.pause_game) or story.on
 
 func next_controls() -> void:
 	T.opts.controls = (int(T.opts.controls) + 1) % Controls.NAMES.size()
@@ -505,6 +567,10 @@ func _step(dt: float, inp: Dictionary) -> void:
 			radio_t = 2.0 + radio_say.length() * 0.05
 			sfx.play("beep")
 	_tidy()
+	if story.wait > 0.0 and state == "play":
+		story.wait -= dt / (0.35 if slow_t > 0.0 else 1.0) # real seconds, even in slow motion
+		if story.wait <= 0.0:
+			story.begin()
 	flash = maxf(0.0, flash - dt * 2.0)
 	world.tick(dt, time)
 	fx.tick(dt)
@@ -525,14 +591,21 @@ func _step(dt: float, inp: Dictionary) -> void:
 	if state == "play":
 		for k in packs:
 			k.tick(dt)
+	warned[-1.0] = 0.0
+	warned[1.0] = 0.0
 	for r in raiders.duplicate():
 		if not r.dead:
 			r.tick(dt)
+	for r in pals.duplicate():
+		r.tick(dt)
 	flames.tick(dt)
+	oil.tick(dt)
 	if state == "play":
 		_contacts(dt)
-	incoming[-1.0] = 0.0
-	incoming[1.0] = 0.0
+	for s in warned:
+		incoming[s] = warned[s]
+		if warned[s] <= 0.0:
+			warning[s] = "MISSILE!"
 	for r in rockets.duplicate():
 		if not r.tick(dt):
 			rockets.erase(r)
@@ -540,7 +613,10 @@ func _step(dt: float, inp: Dictionary) -> void:
 		elif not r.deflected and r.target == player:
 			var d: Vector3 = r.pos - player.spot()
 			var s := 1.0 if (world.frame(player.pos, player.area).inverse() * d).dot(player.right()) >= 0.0 else -1.0
-			incoming[s] = maxf(incoming[s], 1.0 - clampf((d.length() - 6.0) / 60.0, 0.0, 0.95))
+			var close: float = 1.0 - clampf((d.length() - 6.0) / 60.0, 0.0, 0.95)
+			if close > incoming[s]:
+				incoming[s] = close
+				warning[s] = "MISSILE!"
 	var near: float = maxf(incoming[-1.0], incoming[1.0])
 	beep_t -= dt
 	if near > 0.0 and beep_t <= 0.0:
@@ -548,6 +624,11 @@ func _step(dt: float, inp: Dictionary) -> void:
 		sfx.play("beep")
 	_spawn(dt)
 	_tidy()
+
+## Something other than a rocket that a whip of the scarf will stop. n: 0 to 1, 1 is now.
+func warn(side: float, n: float, word: String) -> void:
+	warned[side] = maxf(warned[side], maxf(n, 0.02))
+	warning[side] = word
 
 ## Drops wrecked raiders from every list before anything can touch them again.
 ## Runs at both ends of a step, because Godot deletes them when the frame finishes.
@@ -579,7 +660,8 @@ func _phase() -> void:
 		if world.region(player.pos, player.area) == world.PATH.size() - 1 and player.pos.z < end.z:
 			zone += 1
 			score_up(2000)
-			player.caught = 0.0
+			if easy():
+				player.caught = 0.0
 			sfx.play("gate")
 			_load_zone(maxf(player.speed(), T.v.cruise_speed))
 
@@ -644,9 +726,16 @@ func snag(from: Vector3, dir: Vector3, ln: float, wide: float) -> void:
 		if d.distance_to(dir * clampf(d.dot(dir), 0.0, ln)) < wide:
 			_take(o)
 
+## EASY heals by itself. On NORMAL only crystals do it.
+func easy() -> bool:
+	return int(T.opts.mode) == 0
+
 func _take(o: Dictionary) -> void:
 	world.break_obj(o)
 	player.cool(4.0)
+	if not easy() and player.caught > 0.0:
+		player.caught = maxf(0.0, player.caught - T.v.gem_heal)
+		hud.healed = 1.0
 	score_up(50)
 	sfx.play("gem")
 	fx.twinkle(o.p, 9, K.TEAL, player.vel * 0.8)
@@ -696,8 +785,8 @@ func _pressure(dt: float) -> void:
 	player.hurt_t -= dt
 	if player.speed() < T.v.caught_speed and near > 0 and not player.vert_air:
 		player.hurt(T.v.caught_rate * near * dt)
-	elif player.hurt_t > 0.0:
-		pass # still smarting
+	elif player.hurt_t > 0.0 or not easy():
+		pass # still smarting, or crystals only
 	elif closest > 25.0 or player.has_raider() and near <= 1:
 		player.caught = maxf(0.0, player.caught - T.v.heal_rate * dt)
 	if player.caught >= 100.0:
@@ -713,6 +802,8 @@ func _contacts(dt: float) -> void:
 		if r.dead or not world.same(r.area, player.area):
 			continue
 		var gap: Vector3 = world.between(player, r)
+		if r.long > 0.0:
+			gap += r.nearest(player.pos) - r.pos
 		var d := K.flat(gap)
 		var l := d.length()
 		if l > 45.0 or absf(gap.y) > 2.0 + r.rad:
@@ -766,7 +857,7 @@ func _contacts(dt: float) -> void:
 			_bowl(a)
 			continue
 		for b in raiders:
-			if b == a or b == boss or b.dead or b.area != a.area or a.pos.distance_squared_to(b.pos) > pow(a.rad + b.rad + 0.1, 2.0):
+			if b == a or b.kind == "boss" or b.dead or b.area != a.area or a.pos.distance_squared_to(b.pos) > pow(a.rad + b.rad + 0.1, 2.0):
 				continue
 			var bump: float = (a.vel - b.vel).length()
 			if bump > 13.0:
@@ -782,17 +873,27 @@ func _contacts(dt: float) -> void:
 				if a.state != "held":
 					a.unbalance(bump * 2.0, a.hit_side)
 
+## The bosses in play. Usually one.
+func chiefs() -> Array:
+	return raiders.filter(func(r): return r.kind == "boss" and not r.dead)
+
 ## Anyone Luke has thrown, or is swinging, does a boss real damage.
 func _hits_boss(a) -> bool:
-	if boss == null or boss.dead or a.by_luke <= 0.0 or a.area != boss.area or a.state == "burning":
+	if a.by_luke <= 0.0 or a.state == "burning" or a.kind == "boss":
 		return false
-	var gap: Vector3 = boss.pos - a.pos
-	if absf(gap.y) > boss.rad + 3.0 or K.flat(gap).length() > boss.rad + a.rad + (1.6 if a.state == "tumble" else 0.4):
-		return false
-	if a.state == "held" and (a.vel - boss.vel).length() < 12.0:
-		return false # only rubbing shoulders
-	boss.struck_by(a)
-	return true
+	for b in raiders:
+		if b.kind != "boss" or b.dead or a.area != b.area or not b.solid():
+			continue
+		var gap: Vector3 = b.nearest(a.pos) - a.pos
+		if absf(gap.y) > b.rad + 3.0 or K.flat(gap).length() > b.rad + a.rad + (1.6 if a.state == "tumble" else 0.4):
+			continue
+		if a.state == "held" and (a.vel - b.vel).length() < 12.0:
+			continue # only rubbing shoulders
+		if b.covered(a.pos):
+			continue # one of the crew is in the way
+		b.struck_by(a)
+		return true
+	return false
 
 ## A cartwheeling bike takes the legs out from under anyone it meets.
 func _bowl(a) -> void:
@@ -802,7 +903,7 @@ func _bowl(a) -> void:
 	for b in raiders:
 		if a.bowled_n >= int(T.v.tumble_mates) + (2 if a.kind == "bertha" else 0):
 			return
-		if b == a or b == boss or b.dead or b.area != a.area or b.state in ["tumble", "burning"]:
+		if b == a or b.kind == "boss" or b.dead or b.area != a.area or b.state in ["tumble", "burning"]:
 			continue
 		if a.pos.distance_squared_to(b.pos) > pow(reach + a.rad + b.rad - 4.6, 2.0) or (player.has_raider() and player.hook == b):
 			continue
@@ -823,7 +924,7 @@ func _bowl(a) -> void:
 func wreck(r, label := "") -> void:
 	if r.dead:
 		return
-	if r == boss:
+	if r.kind == "boss":
 		return
 	r.dead = true
 	player.drop(r)
@@ -914,15 +1015,15 @@ func _spawn(dt: float) -> void:
 	var want := 0
 	if T.v.raider_count >= 1.0:
 		want = maxi(1, int(level.size) + int(T.v.raider_count) - 8 + Levels.lap(zone) * 2)
-	if level.get("boss", false) and phase != "zone":
+	if level.get("boss", false) and phase != "zone" or boss != null and is_instance_valid(boss) and boss.get("alone"):
 		want = 0 # nobody left who fancies it
 	for r in raiders:
-		if r == boss:
+		if r.kind == "boss":
 			continue
 		if r.pos.distance_to(player.pos) > (240.0 if phase == "dash" else 600.0):
 			r.dead = true
 			r.queue_free()
-	if spawn_t > 0.0 or raiders.size() - (1 if boss else 0) >= want:
+	if spawn_t > 0.0 or raiders.size() - chiefs().size() >= want:
 		return
 	var groups := maxi(1, ceili(want / 12.0))
 	while packs.size() < groups:
@@ -933,13 +1034,13 @@ func _spawn(dt: float) -> void:
 			return
 		var k := Pack.new()
 		k.setup(self, at, mini(player.area, 1))
-		k.leader = boss
+		k.leader = boss if boss != null and boss.escorted else null
 		packs.append(k)
 		for i in ceili(float(want) / groups):
 			_add_raider(k, k.slot_pos(i))
 		spawn_t = 2.0
 		return
-	spawn_t = 2.2 if boss == null else 1.4 # a boss never runs short of crew to throw at him
+	spawn_t = 2.2 if boss == null else boss.crew_gap() # a boss never runs short of crew for long
 	var pk = packs[0]
 	for k in packs:
 		if _count(k) < _count(pk):
@@ -972,7 +1073,7 @@ func _add_raider(k, at: Vector3) -> void:
 	var used := []
 	var have := {}
 	for r in raiders:
-		if r.dead or r == boss:
+		if r.dead or r.kind == "boss":
 			continue
 		have[r.kind] = have.get(r.kind, 0) + 1
 		if r.pack == k:
@@ -1009,7 +1110,7 @@ func _enter_boss() -> void:
 		return
 	boss = BOSSES[level.boss].new()
 	add_child(boss)
-	boss.setup(self, "boss")
+	boss.setup(self, level.boss)
 	boss.pos = K.flat(from)
 	boss.yaw = K.yaw_of(player.pos - from)
 	boss.vel = K.fwd(boss.yaw) * 50.0
@@ -1018,8 +1119,9 @@ func _enter_boss() -> void:
 	raiders.append(boss)
 	sfx.play("gate")
 	say(boss.title + "!", K.ORANGE, 2.4)
-	for k in packs:
-		k.leader = boss
+	if boss.escorted:
+		for k in packs:
+			k.leader = boss
 
 func _camera(dt: float, stopped: bool) -> void:
 	var p: Vector3 = player.pos
@@ -1030,6 +1132,7 @@ func _camera(dt: float, stopped: bool) -> void:
 			intro.camera(cam, dt)
 		shake_amt = maxf(0.0, shake_amt - dt * 2.4)
 		flames.draw()
+		oil.draw()
 		glints.draw()
 		player.scarf.draw(cam.position, player.heat / 100.0, time)
 		return
@@ -1037,6 +1140,7 @@ func _camera(dt: float, stopped: bool) -> void:
 	cam.h_offset = 0.0
 	if views.look_back(cam):
 		flames.draw()
+		oil.draw()
 		glints.draw()
 		player.scarf.draw(cam.position, player.heat / 100.0, time)
 		return
@@ -1065,10 +1169,13 @@ func _camera(dt: float, stopped: bool) -> void:
 	if player.has_raider() and not player.hook.dead:
 		var gap: Vector3 = K.flat(player.hook.pos - p)
 		duel = 1.0 - clampf((gap.length() - 10.0) / 14.0, 0.0, 1.0)
-		if player.hook == boss:
+		if player.hook.kind == "boss":
 			duel *= 1.7
 		side = gap * 0.5
-	cam_duel = lerpf(cam_duel, duel, 1.0 - exp(-4.0 * dt))
+		if player.hook.long > 0.0: # out and away from the hull, with room to see what he's pulling on
+			duel = 1.25
+			side = -K.flat(player.hook.nearest(p) - p).normalized() * 7.0
+	cam_duel = lerpf(cam_duel, maxf(duel, cam_room), 1.0 - exp(-4.0 * dt))
 	cam_side = cam_side.lerp(side * duel, 1.0 - exp(-4.0 * dt))
 	mid += cam_up * cam_side
 	var back: Vector3 = -f * T.v.cam_dist * (1.0 + 0.55 * cam_duel)
@@ -1098,5 +1205,6 @@ func _camera(dt: float, stopped: bool) -> void:
 	cam.position += Vector3(randf_range(-s, s), randf_range(-s, s) * 0.6, randf_range(-s, s))
 	cam.fov = lerpf(cam.fov, clampf(T.v.cam_fov + T.v.cam_fov_speed * fast * fast, 30, 140), 1.0 - exp(-6.0 * dt))
 	flames.draw()
+	oil.draw()
 	glints.draw()
 	player.scarf.draw(cam.position, player.heat / 100.0, time)

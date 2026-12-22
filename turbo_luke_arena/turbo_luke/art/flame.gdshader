@@ -5,6 +5,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, skip_
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform float clock = 0.0;
 uniform float width = 4.0;
+uniform float foe = 0.0; // 1 is burning oil: hot pink and violet, so it never looks like Luke's own fire
 varying vec2 q;
 varying flat vec3 who; // age, random, tongue
 varying flat float near_fade;
@@ -56,7 +57,7 @@ void fragment() {
 		float r = length(vec2(q.x, UV.y * 2.0 - 1.0));
 		float g = max(1.0 - r, 0.0);
 		float f = 0.8 + 0.2 * sin(clock * 21.0 + who.y * 50.0);
-		ALBEDO = vec3(1.0, 0.32, 0.06) * g * g * k * 0.95 * f;
+		ALBEDO = mix(vec3(1.0, 0.32, 0.06), vec3(1.0, 0.05, 0.42), foe) * g * g * k * 0.95 * f;
 		ALPHA = 0.0;
 	} else {
 		// a tongue: wide and round at the foot, licking up to a wavering point
@@ -72,6 +73,7 @@ void fragment() {
 		vec3 c = mix(vec3(0.80, 0.06, 0.22), vec3(1.0, 0.36, 0.05), smoothstep(0.10, 0.34, heat));
 		c = mix(c, vec3(1.0, 0.80, 0.24), smoothstep(0.34, 0.66, heat));
 		c = mix(c, vec3(1.0, 0.98, 0.80), smoothstep(0.70, 1.0, heat));
+		c = mix(c, mix(vec3(0.42, 0.0, 0.62), mix(vec3(1.0, 0.04, 0.46), vec3(1.0, 0.72, 0.86), smoothstep(0.45, 0.95, heat)), smoothstep(0.08, 0.40, heat)), foe);
 		a *= near_fade * min(k * 3.0, 1.0);
 		ALBEDO = c * a;
 		ALPHA = a * 0.35;

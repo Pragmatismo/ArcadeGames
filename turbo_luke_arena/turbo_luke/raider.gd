@@ -10,6 +10,7 @@ const Models = preload("models.gd")
 const CREW := {
 	"bruiser": ["mohawk", "red", "beard", "blonde"], "rocketeer": ["rocketeer"], "skimmer": ["skimmer"],
 	"bertha": ["bertha"], "hornet": ["hornet"], "miner": ["miner"],
+	"trooper": ["trooper"],
 }
 ## Axle height and position, front then back, so the wheels can turn
 const MACHINES := {
@@ -25,12 +26,16 @@ const KINDS := {
 	"bertha": {"scale": 1.65, "tough": 2.6, "weight": 2.7, "fast": 0.94, "agile": 0.62, "hit": 2.1, "reach": 1.55, "gap": 1.7, "score": 1500, "hull": "7a1f4d", "lamp": "ff3d6e"},
 	"hornet": {"scale": 1.0, "tough": 1.0, "weight": 1.2, "fast": 1.02, "agile": 1.1, "hit": 1.0, "reach": 1.0, "gap": 1.0, "score": 900, "hull": "b8860f", "lamp": "fff04d"},
 	"miner": {"scale": 0.92, "tough": 0.9, "weight": 1.0, "fast": 1.25, "agile": 1.2, "hit": 1.0, "reach": 1.0, "gap": 1.0, "score": 800, "hull": "3d5a6b", "lamp": "ff2a2a"},
+	"trooper": {"scale": 1.0, "tough": 0.9, "weight": 1.0, "fast": 1.08, "agile": 1.2, "hit": 0.9, "reach": 1.0, "gap": 1.0, "score": 700, "hull": "e8ecf8", "lamp": "8af0ff"},
 }
+const COMMANDS := ["trooper"] # not Backfires: modelled in bosses.glb
 
 var g
 var kind := "bruiser"
 var about := {} # this kind's line from KINDS
 var rad := 2.3
+var struck_at := Vector3.ZERO # where the last missile landed
+var long := 0.0 # half the length of its spine, for bosses too long to be a circle
 var tough := 1.0
 var weight := 1.0
 var salvo := 0 # missiles still to come in a stream
@@ -98,13 +103,14 @@ func setup(game, k: String) -> void:
 	var m := MACHINES.get(kind, MACHINES.bruiser) as Array
 	var paint: ShaderMaterial = g.look.one("paint")
 	# layer 4 is "live action": the replay camera hides it and shows its own recording
-	bits = [Models.put(skin, Models.mesh("raiders", kind), paint, 8), Models.put(skin, Models.mesh("raiders", "r_" + who), paint, 8)]
+	var file := "bosses" if kind in COMMANDS else "raiders"
+	bits = [Models.put(skin, Models.mesh(file, kind), paint, 8), Models.put(skin, Models.mesh(file, "r_" + who), paint, 8)]
 	bat = Node3D.new()
 	bat.name = "Bat"
 	skin.add_child(bat)
 	if fights():
-		bat.position = Models.hinge("raiders", "a_" + who)
-		bits.append(Models.put(bat, Models.mesh("raiders", "a_" + who), paint, 8))
+		bat.position = Models.hinge(file, "a_" + who)
+		bits.append(Models.put(bat, Models.mesh(file, "a_" + who), paint, 8))
 	for b in bits:
 		b.set_instance_shader_parameter("rim", Color(Color(about.lamp).lerp(Color("ff6a1f"), 0.5), 0.85))
 	bits[0].set_instance_shader_parameter("axles", Vector4(m[0].y, m[1].y, 0, 0))
@@ -112,10 +118,25 @@ func setup(game, k: String) -> void:
 	lamp_c = Color(about.lamp)
 
 func fights() -> bool:
-	return kind in ["bruiser", "skimmer", "bertha"]
+	return kind in ["bruiser", "skimmer", "bertha", "trooper"]
 
 func spot() -> Vector3:
 	return at
+
+## Where the scarf ties on.
+func tie_point() -> Vector3:
+	return at + Vector3.UP * 2.4
+
+## How far up its length the scarf is tied, measured from the middle.
+func tie_ahead() -> float:
+	return 0.0
+
+## The part of it closest to p.
+func nearest(p: Vector3) -> Vector3:
+	if long <= 0.0:
+		return pos
+	var f := K.fwd(yaw)
+	return pos + f * clampf(K.flat(p - pos).dot(f), -long, long)
 
 func fwd() -> Vector3:
 	return K.fwd(yaw)
@@ -193,6 +214,11 @@ func _ride(dt: float, p, d: Vector3, dist: float) -> void:
 			want = pack.vel + gap * 1.5
 			# close enough to hit him: lunge out of line. Skimmers dart in from much further
 			var lunge: float = T.v.swing_range * (6.0 if kind == "skimmer" else 2.2)
+			if pack.tight():
+				# guarding the boss: stay in the ring unless he comes right up to it
+				lunge = T.v.swing_range * 1.1
+				want = pack.vel + gap * 3.2
+				doing = "guarding the boss"
 			if kind == "miner" and g.world.same(area, p.area):
 				# races ahead of him to lay mines in his way
 				doing = "getting ahead to lay mines"
@@ -332,13 +358,16 @@ func _tumble(dt: float, p) -> void:
 
 ## Something to aim at: the boss, if he's close and roughly the right way.
 func _boss_ahead(way: Vector3, far: float, wide: float) -> Vector3:
-	var b = g.boss
-	if b == null or not is_instance_valid(b) or b.dead or b == self or b.area != area:
-		return Vector3.ZERO
-	var to := K.flat(b.pos + b.vel * 0.25 - pos)
-	if to.length() > far or to.length() < 0.5 or way.angle_to(to) > deg_to_rad(wide):
-		return Vector3.ZERO
-	return to
+	var out := Vector3.ZERO
+	for b in g.chiefs():
+		if b == self or b.area != area or not b.solid():
+			continue
+		var to := K.flat(b.pos + b.vel * 0.25 - pos)
+		if to.length() > far or to.length() < 0.5 or way.angle_to(to) > deg_to_rad(wide):
+			continue
+		if out == Vector3.ZERO or to.length() < out.length():
+			out = to
+	return out
 
 ## A raider Luke has thrown curves in towards the boss, so a rough aim is good enough.
 func _seek_boss(dt: float) -> bool:

@@ -21,6 +21,10 @@ func setup(game, at: Vector3, a: int) -> void:
 	yaw = K.yaw_of(g.player.pos - pos)
 	vel = K.fwd(yaw) * T.v.raider_speed
 
+## The boss wants them close, as a shield.
+func tight() -> bool:
+	return led() and leader.guarded
+
 func led() -> bool:
 	return leader != null and is_instance_valid(leader) and not leader.dead
 
@@ -28,6 +32,9 @@ func led() -> bool:
 func slot_pos(i: int) -> Vector3:
 	if led():
 		# a loose escort down both sides of the boss, so there's always someone on the edge to grab
+		if leader.guarded:
+			var b := deg_to_rad([62.0, -62.0, 118.0, -118.0, 180.0, 0.0][i % 6])
+			return pos + (K.fwd(yaw) * cos(b) + K.right(yaw) * sin(b)) * (leader.rad + 5.6)
 		var a := deg_to_rad([68.0, -68.0, 118.0, -118.0, 168.0, -168.0][i % 6])
 		return pos + (K.fwd(yaw) * cos(a) + K.right(yaw) * sin(a)) * (leader.rad + T.v.pack_gap * (1.2 + 0.8 * (i / 6)))
 	var row := (i + 1) / 2

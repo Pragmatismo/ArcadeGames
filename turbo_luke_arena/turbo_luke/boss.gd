@@ -23,6 +23,12 @@ var tip_t := 9.0 # reminds the player what works if nothing has landed for a whi
 var spin_way := 1.0
 var want := Vector3.ZERO
 var agile := 34.0
+var stamina := 1.0 # 2 takes twice the punishment
+var guarded := false # the crew ride in close and take the hits
+var guard_said := 0.0
+var blows_up := true
+var tall := 6.0 # where the scarf ties on
+var escorted := true # the crew ride round it; otherwise they hunt as a pack of their own
 
 func fights() -> bool:
 	return false
@@ -41,6 +47,49 @@ func go(m: String, t: float) -> void:
 	mode = m
 	mt = t
 	state = "ride"
+
+## Can it be hit at all just now?
+func solid() -> bool:
+	return mode != "dying"
+
+## Seconds before a missing member of the crew is replaced.
+func crew_gap() -> float:
+	return 5.0 if guarded else 1.4
+
+## Is one of the crew between the boss and whatever is coming from here?
+func covered(from: Vector3) -> bool:
+	if not guarded:
+		return false
+	var way := K.flat(from - pos)
+	for r in g.raiders:
+		if r.kind == "boss" or r.dead or r.loose():
+			continue
+		var d := K.flat(r.pos - pos)
+		if d.length() < rad + 11.0 and d.length() < way.length() + 2.0 and d.angle_to(way) < 0.7:
+			return true
+	return false
+
+func guards() -> int:
+	var n := 0
+	for r in g.raiders:
+		if r.kind != "boss" and not r.dead and not r.loose() and K.flat(r.pos - pos).length() < rad + 12.0:
+			n += 1
+	return n
+
+func tie_point() -> Vector3:
+	return at + Vector3.UP * tall
+
+## What to say over the gauge while it's on the end of the scarf.
+func tug_tip() -> String:
+	return "PULL AWAY! SPIN HIM OUT"
+
+## Anything more a boss wants to show by its health bar.
+func draw_extra(_hud, _at: Vector2, _long: float) -> void:
+	pass
+
+## What to do, in a few words, for the top of the screen.
+func goal() -> String:
+	return "THROW THE CREW AT THE BOSS"
 
 # ---------------------------------------------------------------- each boss fills these in
 
@@ -64,9 +113,9 @@ func _last_words() -> void:
 func take(amount: float, why := "", points := 0) -> void:
 	if dead or mode == "dying":
 		return
-	amount *= T.v.boss_damage
+	amount *= T.v.boss_damage / stamina
 	hp = maxf(0.0, hp - amount)
-	if amount >= 1.0:
+	if amount >= 0.6:
 		hit_flash = 1.0
 		tip_t = 12.0
 	if why != "":
@@ -245,8 +294,11 @@ func _move(dt: float) -> void:
 			vy = 0.0
 			grounded = true
 	var hit: Dictionary = g.world.collide(pos, rad * 0.8, null, area)
-	if not hit:
-		return
+	if hit:
+		_bump(hit)
+
+## What happens when it runs into something.
+func _bump(hit: Dictionary) -> void:
 	var wild := mode in ["charge", "spin"]
 	match hit.kind:
 		"bar":
@@ -276,6 +328,11 @@ func _move(dt: float) -> void:
 
 ## Jets and flame trails: steady rather than spectacular. An ordinary roasting is about 80 a second.
 func add_heat(a: float, _why := "") -> void:
+	if guarded and covered(g.player.pos):
+		if guard_said < g.time:
+			guard_said = g.time + 4.0
+			g.say("GUARDED!  PULL HIS CREW AWAY", K.ORANGE, 1.2)
+		return
 	take(a / 80.0 * T.v.boss_burn)
 
 ## The scarf, hauling. Being yanked about in the middle of a charge is much worse.
@@ -294,6 +351,9 @@ func bowled(_side: float, _link: int) -> bool:
 	return false
 
 func blast(amount: float, _label: String) -> void:
+	if guarded and guards() >= 3:
+		g.fx.explode(at + Vector3.UP * 3.0, 0.6)
+		return
 	take(T.v.boss_missile * (1.0 if amount < 100.0 else 2.5), "RETURN TO SENDER!", 200)
 	g.fx.explode(at + Vector3.UP * 3.0, 0.9)
 

@@ -11,6 +11,7 @@ var rows := {}
 var status: Label
 var style_b: Button
 var view_b: Button
+var mode_b: Button
 var quiet := false
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func _ready() -> void:
 	view_b = _button("", func(): g.next_view())
 	pick.add_child(style_b)
 	pick.add_child(view_b)
+	mode_b = _button("", func(): g.set_mode(1 - int(T.opts.mode)))
+	pick.add_child(mode_b)
 	var tog := HFlowContainer.new()
 	v.add_child(tog)
 	tog.add_child(_check("Pause while open", true, func(on): pause_game = on))
@@ -68,7 +71,10 @@ func _ready() -> void:
 	tog.add_child(_button("Open tunnel now", func(): g.open_tunnel()))
 	tog.add_child(_button("Rebuild arena", func(): g.new_game(g.zone)))
 	tog.add_child(_button("Next level", func(): g.skip_to(g.zone + 1)))
-	tog.add_child(_button("Fight Charlie", func(): g.skip_to(5)))
+	for i in g.Levels.LEVELS.size():
+		var lv: Dictionary = g.Levels.LEVELS[i]
+		if lv.has("boss"):
+			tog.add_child(_button("Fight " + {"charlie": "Charlie", "twins": "the Twins", "mother": "Mother", "gemma": "Gemma", "juggernaut": "the last boss"}[lv.boss], func(): g.skip_to(i + 1)))
 	tog.add_child(_button("Watch the intro", func():
 		visible = false
 		g.skip_to(1)
@@ -201,6 +207,7 @@ func _paint(k: String) -> void:
 func paint_style() -> void:
 	style_b.text = "F3  Controls: " + C.NAMES[T.opts.controls]
 	view_b.text = "F4  View: " + V.NAMES[T.opts.view]
+	mode_b.text = "Mode: " + ["EASY", "NORMAL"][T.opts.mode]
 
 func refresh() -> void:
 	paint_style()

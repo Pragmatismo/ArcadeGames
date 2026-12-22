@@ -10,14 +10,17 @@ const RED := Color("ff2f5a")
 const BIG = preload("art/fonts/Kanit-BlackItalic.ttf")
 const SMALL = preload("art/fonts/Kanit-SemiBold.ttf")
 const SCRIPT = preload("art/fonts/MrDafoe-Regular.ttf")
-const NAMES := {"GEMMA": "Gasoline Gemma", "CHARLIE": "Carburetor Charlie", "COMMAND": "Stella, Turbo Command", "LUKE": "Turbo Luke"}
-const TINTS := {"GEMMA": Color("ff2f8a"), "CHARLIE": Color("ff8a2a"), "COMMAND": Color("35e6d5"), "LUKE": Color("35e6d5")}
+const NAMES := {"ZIP": "Zip Sparkplug", "ZAP": "Zap Sparkplug", "TWINS": "The Sparkplug Twins", "MOTHER": "Big Bertha's Mother", "REDLINE": "Commander Redline", "GEMMA": "Gasoline Gemma", "CHARLIE": "Carburetor Charlie", "COMMAND": "Stella, Turbo Command", "LUKE": "Turbo Luke"}
+const TINTS := {"ZIP": Color("d8ff3d"), "ZAP": Color("6ab8ff"), "TWINS": Color("d8ff3d"), "MOTHER": Color("ffb52e"), "REDLINE": Color("ff4a4a"), "GEMMA": Color("ff2f8a"), "CHARLIE": Color("ff8a2a"), "COMMAND": Color("35e6d5"), "LUKE": Color("35e6d5")}
 const FACES = preload("art/faces/small.webp") # a row for each of them, in the frames rest, mid, open, blink
-const ROWS := ["COMMAND", "LUKE", "GEMMA", "CHARLIE"]
+const ROWS := ["COMMAND", "LUKE", "GEMMA", "CHARLIE", "ZIP", "ZAP", "MOTHER", "REDLINE"]
 ## What they say when they've got you
 const GLOATS := {
 	"GEMMA": ["Is that all you've got, handsome?", "Sweep him up, boys. Mind the hair.", "Out of gas already, sugar?", "Same time tomorrow, Turbo Luke?"],
-	"CHARLIE": ["Nobody scratches my carbs!", "That's what you get, pretty boy!", "Eight barrels, baby. Count 'em."]}
+	"CHARLIE": ["Nobody scratches my carbs!", "That's what you get, pretty boy!", "Eight barrels, baby. Count 'em."],
+	"TWINS": ["Is he broken? Can we keep him?", "Bzzt! Got him! Bzzt! Got him!", "His hair's standing up! Like OURS!"],
+	"MOTHER": ["That's what comes of not wearing a coat.", "Sit up straight when you're being run over.", "My girls send their love."],
+	"REDLINE": ["Collect the crystals. Leave the boy.", "You were always just the courier, son.", "Good soldiers don't ask questions."]}
 
 var g
 var bold: Font = BIG
@@ -36,6 +39,7 @@ var spoke := "" # who is on the radio, kept while the panel slides away
 var said := ""
 var slide := 0.0
 var count_fps := false
+var healed := 0.0 # flash when a crystal does him good
 var gone := 0.0 # seconds since he was wiped out
 var gloat := ""
 
@@ -144,15 +148,17 @@ func flame_icon(c: Vector2, r: float, col: Color) -> void:
 
 ## A little face in a slanted frame.
 func portrait(who: String, frame: String, p: Vector2, size_px: float, tint: Color, wash := Color.WHITE) -> void:
+	if who == "TWINS":
+		who = "ZIP" if fmod(g.time, 2.4) < 1.2 else "ZAP"
 	var s := size_px * 0.10
 	var box := PackedVector2Array([p + Vector2(s, 0), p + Vector2(size_px + s, 0), p + Vector2(size_px, size_px), p + Vector2(0, size_px)])
 	var grown := PackedVector2Array([box[0] + Vector2(-5, -6), box[1] + Vector2(7, -6), box[2] + Vector2(5, 6), box[3] + Vector2(-7, 6)])
 	draw_colored_polygon(grown, INK)
 	draw_polygon(box, PackedColorArray([tint.darkened(0.25), tint.darkened(0.5), tint.darkened(0.72), tint.darkened(0.6)]))
-	var at := Vector2(maxi(["rest", "mid", "open", "blink"].find(frame), 0), ROWS.find(who)) * 0.25
+	var at := Vector2(maxi(["rest", "mid", "open", "blink"].find(frame), 0), ROWS.find(who)) * Vector2(0.25, 1.0 / ROWS.size())
 	var uv := PackedVector2Array()
 	for q in box:
-		uv.append(at + (q - p) / size_px * 0.25 / 1.12)
+		uv.append(at + (q - p) / size_px * Vector2(0.25, 1.0 / ROWS.size()) / 1.12)
 	draw_polygon(box, PackedColorArray([wash, wash, wash, wash]), uv, FACES)
 	draw_polyline(PackedVector2Array([box[0], box[1], box[2], box[3], box[0]]), tint, 4.0, true)
 
@@ -190,6 +196,7 @@ func _process(dt: float) -> void:
 	elif gone <= 0.0:
 		gloat = ""
 	hurt = maxf(0.0, hurt - dt * 1.8)
+	healed = maxf(0.0, healed - dt * 1.3)
 	var low := maxf(0.0, (p.caught - 60.0) / 40.0) * (0.55 + 0.45 * sin(g.time * 9.0)) if playing else 0.0
 	hp_ghost = maxf(100.0 - p.caught, move_toward(hp_ghost, 100.0 - p.caught, dt * (6.0 if hurt > 0.2 else 45.0)))
 	over.visible = playing
@@ -273,7 +280,8 @@ func _goal() -> void:
 	elif g.phase == "dash":
 		text("ESCAPE!", Vector2(60, y + 6), 30, K.TEAL)
 	elif g.level.has("boss"):
-		text("THROW HIS CREW AT HIM" if g.boss else "HERE HE COMES", Vector2(60, y + 6), 28, CREAM)
+		var what: String = g.boss.goal() if g.boss and is_instance_valid(g.boss) else "HERE IT COMES"
+		text(what, Vector2(60, y + 6), 28 if what.length() < 24 else 24, CREAM)
 	else:
 		# one mark for every bike to wreck
 		var n: int = g.need
@@ -298,25 +306,25 @@ func _rockets(w: float, h: float) -> void:
 		if can:
 			draw_arc(at, 74 + 8 * sin(g.time * 26.0), 0, TAU, 36, K.TEAL, 9)
 		cap(C.defend_label(s), at, 62 if C.defend_label(s).length() < 2 else 38, can or on)
-		text("MISSILE!", at + Vector2(0, 92), 32, K.TEAL if can else RED, 1)
+		text(g.warning[s], at + Vector2(0, 92), 32, K.TEAL if can else RED, 1)
 
 ## The little gauges over a raider on the end of the scarf.
 func _tug(p) -> void:
 	if not p.has_raider():
 		return
 	var o = p.hook
-	var at: Vector3 = o.global_position + o.global_basis.y * (11.0 if o == g.boss else 5.6 * o.about.scale)
+	var at: Vector3 = o.global_position + o.global_basis.y * (o.tall + 5.0 if o.kind == "boss" else 5.6 * o.about.scale)
 	if g.cam.is_position_behind(at):
 		return
 	var s := _on_screen(at)
-	var big: bool = o == g.boss
+	var big: bool = o.kind == "boss"
 	if not big: # a boss has the long bar at the top of the screen
 		flame_icon(s + Vector2(-92, 7), 12, K.ORANGE)
 		bar(s + Vector2(-70, 0), 146, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
 	bar(s + Vector2(-74, 24), 146, 10, clampf((o.steady if big else o.balance) / 100.0, 0, 1), K.TEAL)
 	var tip := "HAUL!"
 	if big:
-		tip = "PULL AWAY! SPIN HIM OUT"
+		tip = o.tug_tip()
 	elif g.boss != null and o.state != "tumble" and o.balance >= 75.0:
 		tip = "THROW HIM AT %s!" % g.boss.title.split(" ")[-1]
 	elif o.state == "tumble":
@@ -373,14 +381,17 @@ func _luke(p, h: float) -> void:
 	plate(Vector2(96, y + 48), 352, 66, c, c)
 	portrait("LUKE", lips("LUKE", false, g.time), Vector2(40, y), 118, c, Color.WHITE.lerp(Color(1.0, 0.35, 0.4), hurt))
 	text("LUKE", Vector2(180, y + 40), 32, CREAM)
-	if p.hurt_t <= 0.0 and p.caught > 0.5:
+	text(["EASY", "NORMAL"][T.opts.mode], Vector2(442, y + 40), 19, Color(CREAM, 0.7), 2, plain)
+	if healed > 0.0:
+		text("+%d" % int(T.v.gem_heal), Vector2(300, y + 40 - 26.0 * (1.0 - healed)), 34, Color(K.TEAL, healed))
+	elif p.hurt_t <= 0.0 and p.caught > 0.5 and g.easy():
 		text("RECOVERING", Vector2(268, y + 40), 21, K.TEAL, 0, plain)
 	slab(Vector2(176, y + 62), 250, 28, INK)
 	slab(Vector2(176, y + 62), 250 * hp_ghost / 100.0, 28, CREAM)
 	slab(Vector2(176, y + 62), 250 * left / 100.0, 28, c)
 	slab(Vector2(179, y + 62), 250 * left / 100.0, 10, Color(1, 1, 1, 0.25))
 	if not g.menu.visible:
-		var hint := "V Replay     B Mark this moment     F2 Tuning     F3 Controls: %s     F4 View: %s" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
+		var hint := "V Replay     B Mark     F2 Tuning     F3 Controls     F4 View"
 		draw_string_outline(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Color(INK, 0.7))
 		draw_string(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(CREAM, 0.75))
 
@@ -403,7 +414,7 @@ func _scarf_marks(p) -> void:
 func _mark(o, label: String, strong: bool) -> void:
 	var post := typeof(o) == TYPE_DICTIONARY
 	var c := K.TEAL if post else K.ORANGE
-	_world_mark(o.p + Vector3.UP * 3.0 if post else o.global_position + Vector3.UP * 2.0, label, c if strong else Color(c, 0.4))
+	_world_mark(o.p + Vector3.UP * 3.0 if post else (o.tie_point() if o.long > 0.0 else o.global_position + Vector3.UP * 2.0), label, c if strong else Color(c, 0.4))
 
 func _radar(c: Vector2, r: float) -> void:
 	draw_circle(c + Vector2(4, 6), r + 9, Color(0, 0, 0, 0.25))
@@ -439,11 +450,14 @@ func _radar(c: Vector2, r: float) -> void:
 			draw_circle(q, 3.2, K.TEAL)
 	for o in g.raiders:
 		var b: Vector2 = put.call(o.spot(), true)
-		var sz: float = 15.0 if o == g.boss else (11.0 if o.kind == "bertha" else 8.0)
+		var sz: float = 15.0 if o.kind == "boss" else (11.0 if o.kind == "bertha" else 8.0)
 		var way := Vector2.UP.rotated(p.yaw - o.yaw)
-		var col: Color = Color.WHITE if o.state == "held" else (RED if o == g.boss else K.ORANGE)
+		var col: Color = Color.WHITE if o.state == "held" else (RED if o.kind == "boss" else K.ORANGE)
 		var tri := PackedVector2Array([b + way * sz, b + way.rotated(2.5) * sz, b + way.rotated(-2.5) * sz])
 		draw_colored_polygon(tri, col)
+	for o in g.pals:
+		draw_circle(put.call(o.spot(), true), 9, INK)
+		draw_circle(put.call(o.spot(), true), 7, K.PINK)
 	for o in g.rockets:
 		draw_circle(put.call(o.pos, true), 5, K.TEAL if o.deflected else K.PINK)
 	if g.phase == "open":
@@ -460,7 +474,8 @@ func _boss_bar(w: float) -> void:
 	var y := 74.0
 	var c := RED.lerp(K.GOLD, b.hp / 100.0).lerp(Color.WHITE, b.hit_flash * 0.7)
 	plate(Vector2(x - 40, y - 48), long + 66, 98, K.ORANGE, RED)
-	portrait("CHARLIE", lips("CHARLIE", false, g.time), Vector2(x - 136, y - 56), 116, K.ORANGE, Color.WHITE.lerp(Color(1.6, 1.4, 1.2), b.hit_flash))
+	var who := _villain()
+	portrait(who, lips(who, false, g.time), Vector2(x - 136, y - 56), 116, K.ORANGE, Color.WHITE.lerp(Color(1.6, 1.4, 1.2), b.hit_flash))
 	text(b.title.capitalize(), Vector2(x + 2, y - 6), 46, K.GOLD, 0, SCRIPT)
 	slab(Vector2(x - 5, y + 1), long + 10, 36, INK)
 	slab(Vector2(x, y + 5), long * b.hp_ghost / 100.0, 28, CREAM)
@@ -468,6 +483,14 @@ func _boss_bar(w: float) -> void:
 	slab(Vector2(x + 3, y + 5), long * b.hp / 100.0, 10, Color(1, 1, 1, 0.25))
 	for i in [1, 2]:
 		slab(Vector2(x + long * i / 3.0 - 4, y + 1), 9, 36, INK)
+	if b.guarded:
+		# a shield for every one of the crew in the way
+		var n: int = b.guards()
+		for i in 5:
+			var q := Vector2(x + long - 150 + i * 32, y - 24)
+			var c2 := K.TEAL if i < n else Color(0.4, 0.3, 0.6)
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-11, -12), q + Vector2(11, -12), q + Vector2(11, 3), q + Vector2(0, 14), q + Vector2(-11, 3)]), c2)
+	b.draw_extra(self, Vector2(x, y), long)
 
 ## Voices over the radio, with whoever's talking.
 func _radio(w: float) -> void:
@@ -476,14 +499,14 @@ func _radio(w: float) -> void:
 	var tint: Color = TINTS.get(spoke, CREAM)
 	var e := 1.0 - pow(1.0 - slide, 3.0)
 	var x := lerpf(w + 40.0, w - 664.0, e)
-	var y := 196.0
+	var y := 318.0 # clear of the messages across the middle
 	plate(Vector2(x + 86, y + 14), 530, 128, tint, tint, 0.86)
 	portrait(spoke, lips(spoke, slide >= 1.0 and g.radio_t > 0.5, g.time), Vector2(x, y), 152, tint)
 	text(NAMES.get(spoke, spoke), Vector2(x + 192, y + 48), 38, tint, 0, SCRIPT)
 	draw_multiline_string(SMALL, Vector2(x + 184, y + 83), said, HORIZONTAL_ALIGNMENT_LEFT, 414, 25, 3, CREAM)
 
 func _villain() -> String:
-	return "CHARLIE" if g.level.has("boss") else "GEMMA"
+	return g.level.get("villain", "GEMMA")
 
 ## A big picture with its hard shadow, cut off along a line running from top (at the top of the screen) to bottom.
 ## left: keep what's left of the line. turn: mirror it. on: whoever is drawing.
@@ -506,12 +529,16 @@ func slice(on: CanvasItem, tex: Texture2D, r: Rect2, top: float, bottom: float, 
 
 ## Somebody big, sliding in from the right. in_: 0 off the screen, 1 in place. They stay right of the line.
 func _star(who: String, frame: String, middle: float, tall: float, in_: float, w: float, h: float, top := -9999.0, bottom := -9999.0) -> void:
+	if who == "TWINS": # one peering round the other
+		_star("ZAP", frame, middle + w * 0.055, tall * 0.98, in_, w, h, top, bottom)
+		_star("ZIP", frame, middle - w * 0.095, tall * 0.90, in_, w, h, top, bottom)
+		return
 	var tex := face(who, frame)
 	if tex == null or in_ <= 0.0:
 		return
 	var wd := tall * tex.get_width() / tex.get_height()
 	var x := middle - wd * 0.5 + (1.0 - in_) * (w - middle + wd * 0.5)
-	slice(self, tex, Rect2(x, h - tall, wd, tall), top, bottom, false, who == "CHARLIE", h) # he was painted facing the other way
+	slice(self, tex, Rect2(x, h - tall, wd, tall), top, bottom, false, who in ["CHARLIE", "ZIP", "REDLINE"], h) # painted facing the other way
 
 func _wiped_out(w: float, h: float) -> void:
 	var who := _villain()
@@ -539,8 +566,26 @@ func _wiped_out(w: float, h: float) -> void:
 	text("CARRY ON FROM HERE", Vector2(c - 246, h * 0.62 + 13), 36, K.TEAL)
 	cap("R", Vector2(c + 190, h * 0.62), 32)
 	text("START OVER", Vector2(c + 228, h * 0.62 + 13), 36, CREAM)
+	mode_pick(self, Vector2(c, h * 0.79), 1.0)
 	cap("V", Vector2(c - 330, h * 0.70), 28)
 	text("SEE HOW IT HAPPENED", Vector2(c - 246, h * 0.70 + 12), 32, K.GOLD)
+
+## EASY or NORMAL, side by side. Left and right choose.
+func mode_pick(on: CanvasItem, c: Vector2, a: float) -> void:
+	for i in 2:
+		var mine: bool = int(T.opts.mode) == i
+		var p := c + Vector2(-235 + i * 240, -30)
+		var s := 14.0
+		var box := PackedVector2Array([p + Vector2(s, 0), p + Vector2(224 + s, 0), p + Vector2(224, 54), p + Vector2(0, 54)])
+		on.draw_colored_polygon(box, Color(K.TEAL if mine else INK, a * (1.0 if mine else 0.75)))
+		on.draw_string(bold, p + Vector2(119 - wide(["EASY", "NORMAL"][i], 34) * 0.5, 40), ["EASY", "NORMAL"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(INK if mine else CREAM, a))
+	var why: String = ["Luke heals by himself after a breather", "Only crystals heal. Go and get them"][int(T.opts.mode)]
+	on.draw_string_outline(plain, c + Vector2(-228, 54), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, 6, Color(INK, a))
+	on.draw_string(plain, c + Vector2(-228, 54), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color(CREAM, a))
+	if fmod(g.time, 1.0) < 0.6:
+		for sd in [-1.0, 1.0]:
+			var q := c + Vector2(262 * sd, -4)
+			on.draw_colored_polygon(PackedVector2Array([q + Vector2(14 * sd, 0), q + Vector2(-6 * sd, -14), q + Vector2(-6 * sd, 14)]), Color(K.GOLD, a))
 
 func _card(w: float, h: float) -> void:
 	if g.card_t <= 0.0:
@@ -550,7 +595,8 @@ func _card(w: float, h: float) -> void:
 	var y := h * 0.30
 	if g.level.has("boss") and g.card_t > 1.6: # the boss drops in to say hello
 		var e := 1.0 - pow(1.0 - clampf((4.3 - g.card_t) / 0.4, 0.0, 1.0), 3.0)
-		_star("CHARLIE", lips("CHARLIE", g.card_t < 3.6, g.time), w * 0.80, h * 0.80, e * clampf((g.card_t - 1.6) / 0.25, 0.0, 1.0), w, h)
+		var who := _villain()
+		_star(who, lips(who, g.card_t < 3.6, g.time), w * 0.80, h * 0.80, e * clampf((g.card_t - 1.6) / 0.25, 0.0, 1.0), w, h)
 	# two paint strokes tear across behind the name
 	draw_set_transform(Vector2(w * 0.5, y + 40), -0.05)
 	slab(Vector2(-760 - push, -66), 1400, 118, Color(INK, 0.82 * a))
@@ -560,7 +606,7 @@ func _card(w: float, h: float) -> void:
 	text(g.level.name.capitalize(), Vector2(push, 34), 138, Color(CREAM, a), 1, SCRIPT)
 	var line: String = g.Levels.INTRO.get(g.level["new"], "")
 	if g.level.has("boss"):
-		line = "TOO HEAVY TO TIP.  THROW HIS CREW AT HIM"
+		line = g.level.card
 	elif line == "":
 		line = "WRECK %d RAIDERS" % g.need
 	text(line, Vector2(40 - push, 108), 34, Color(K.TEAL, a), 1)

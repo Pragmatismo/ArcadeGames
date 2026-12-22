@@ -9,6 +9,7 @@ const GROUPS := [
 	["LUKE'S HEALTH", [
 		["heal_rate", "Healing speed", 0, 40, 0.5, 4, "Damage healed per second. 0 means it never heals during a level"],
 		["heal_wait", "Wait before healing", 0, 20, 0.5, 3, "Seconds without being hit before healing starts"],
+		["gem_heal", "Health in a crystal", 0, 50, 1, 6, "NORMAL only. The healing sliders above are for EASY"],
 		["swing_damage", "Bat damage", 0, 60, 1, 15, "Luke can take 100"],
 	]],
 	["SPEED", [
@@ -127,6 +128,8 @@ const GROUPS := [
 		["boss_calm", "Rest between attacks", 0.2, 4, 0.1, 1, "Multiplies the breathers. Higher is an easier fight"],
 		["boss_speed", "Speed", 20, 120, 1, 60, "Goes up a little as the bar goes down"],
 		["boss_charge", "Charge speed", 50, 220, 1, 110, ""],
+		["oil_burn", "Burning oil", 0, 100, 1, 26, "Damage a second to Luke for driving through it. Jump it instead"],
+		["twin_drag", "Twins: how hard they hang on", 0, 3, 0.1, 1, "Slows him, pulls him about and shocks him"],
 		["throw_help", "Throw aim help", 0, 1, 0.05, 0.6, "Bends a thrown raider towards the boss. 0 is off"],
 	]],
 	["CAMERA", [
@@ -152,7 +155,7 @@ const GROUPS := [
 static var v := {}
 static var defs := {}
 ## Which control style and action view are in use. Saved and copied along with the sliders.
-static var opts := {"controls": 1, "view": 1}
+static var opts := {"controls": 1, "view": 1, "mode": 1}
 
 static func setup() -> void:
 	for g in GROUPS:
@@ -176,9 +179,9 @@ static func is_changed(k: String) -> bool:
 	return absf(v[k] - float(defs[k][5])) > 0.0001
 
 static func to_text() -> String:
-	var out := "TURBO LUKE SETTINGS v1\n\n[STYLE]\ncontrols = %d   # %s\nview = %d   # %s\n" % [
+	var out := "TURBO LUKE SETTINGS v1\n\n[STYLE]\ncontrols = %d   # %s\nview = %d   # %s\nmode = %d   # %s\n" % [
 		opts.controls, load("res://turbo_luke/controls.gd").NAMES[opts.controls],
-		opts.view, load("res://turbo_luke/views.gd").NAMES[opts.view]]
+		opts.view, load("res://turbo_luke/views.gd").NAMES[opts.view], opts.mode, ["EASY", "NORMAL"][opts.mode]]
 	for g in GROUPS:
 		out += "\n[%s]\n" % g[0]
 		for d in g[1]:
@@ -196,7 +199,7 @@ static func from_text(txt: String, only_changed := false) -> int:
 	for line in txt.split("\n"):
 		var bits := line.split("#")[0].split("=")
 		if bits.size() == 2 and opts.has(bits[0].strip_edges()):
-			opts[bits[0].strip_edges()] = clampi(int(bits[1]), 0, 3 if bits[0].strip_edges() == "controls" else 4)
+			opts[bits[0].strip_edges()] = clampi(int(bits[1]), 0, {"controls": 3, "view": 4, "mode": 1}[bits[0].strip_edges()])
 			n += 1
 			continue
 		if only_changed and not line.contains("# was"):

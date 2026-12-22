@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turns the studio renders into airbrushed paintings and saves them as art/faces/<who>_<frame>.webp
-usage: paintover.py stella      then, once all four are done:   paintover.py small   (the little faces for the radio)"""
+usage: paintover.py stella      then, once they are all done:   paintover.py small   (the little faces for the radio)"""
 import os, subprocess, sys
 import numpy as np, cv2
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "turbo_luke", "art", "faces"); RAW = os.environ.get("RAW", "/tmp/raw")
@@ -31,10 +31,10 @@ def paint(im, scale=1.0, outline=.55):
     rng = np.random.default_rng(3); grain = cv2.GaussianBlur(rng.standard_normal(a.shape[:2]).astype(np.float32), (0, 0), .7) * .020; c = c + grain[..., None] * (1 - np.abs(L[..., None] - .5))
     return np.dstack([np.clip(c, 0, 1), a])
 
-WHO = {"stella": (.372, .030, .45), "luke": (.246, .015, .58), "gemma": (.175, .060, .69), "charlie": (.125, .135, .71)}  # the face in each portrait: left, top and size, as parts of its width
+WHO = {"stella": (.372, .030, .45), "luke": (.246, .015, .58), "gemma": (.175, .060, .69), "charlie": (.125, .135, .71), "zip": (.17, .13, .72), "zap": (.17, .13, .72), "mother": (.16, .12, .72), "redline": (.12, .15, .74)}  # the face in each portrait: left, top and size, as parts of its width
 def small(cell=256, spare=1.12):
     """one sheet for the HUD: a row each, in the frames rest, mid, open and blink"""
-    sheet = np.zeros((cell * 4, cell * 4, 4), np.float32)
+    sheet = np.zeros((cell * len(WHO), cell * 4, 4), np.float32)
     for j, (who, (x, y, s)) in enumerate(WHO.items()):
         for i, fr in enumerate(("rest", "mid", "open", "blink")):
             f = f"{OUT}/{who}_{fr}.webp"

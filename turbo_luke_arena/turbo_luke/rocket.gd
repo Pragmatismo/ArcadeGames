@@ -42,7 +42,7 @@ func setup(game, from: Node3D, at, tiny := false) -> void:
 	f.set_instance_shader_parameter("reach", 2.0)
 
 func power() -> float:
-	return 8.0 if small else 34.0
+	return (8.0 if small else 34.0) * float(g.level.get("soft", 1.0))
 
 ## Returns false when the rocket is finished.
 func tick(dt: float) -> bool:
@@ -92,9 +92,10 @@ func tick(dt: float) -> bool:
 		# a pack never hits its own by accident, but a raider on the end of the scarf makes a fine shield
 		if r.dead or (not deflected and (r == owner_r or not r.loose())):
 			continue
-		if pos.distance_to(r.spot() + Vector3.UP * 1.5) < 1.5 + r.rad:
+		if pos.distance_to(r.spot() + r.nearest(pos) - r.pos + Vector3.UP * 1.5) < 1.5 + r.rad:
 			g.fx.explode(pos, 0.5 if small else 1.0)
 			r.by_luke = 2.0
+			r.struck_at = pos
 			r.blast(60.0 if small else 130.0, "RETURN TO SENDER!" if deflected else "HUMAN SHIELD!")
 			return false
 	var hit: Dictionary = g.world.collide(pos, 0.5, null, area)

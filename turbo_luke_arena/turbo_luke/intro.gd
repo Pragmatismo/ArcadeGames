@@ -497,11 +497,12 @@ func _title(w: float, h: float) -> void:
 	if landed < 0.5:
 		return
 	var a := clampf((landed - 0.5) * 3.0, 0.0, 1.0)
-	var y := h * 0.665
+	var y := h * 0.625
 	if fmod(g.time, 1.1) < 0.78:
 		hud.text_on(self, "PRESS", Vector2(w * 0.065, y), 58, Color(CREAM, a))
 		_cap("SPACE", Vector2(w * 0.065 + 268, y - 20), 44, a)
 		hud.text_on(self, "TO RIDE", Vector2(w * 0.065 + 378, y), 58, Color(CREAM, a))
+	hud.mode_pick(self, Vector2(w * 0.065 + 236, h * 0.868), a)
 	# the controls, two columns of keys
 	var rows := [["A", "D", "Steer"], ["W", "", "Turbo: hot jets burn"], ["S", "", "Slide, while steering"]]
 	for r in C.ROWS[C.mode()]:
@@ -520,7 +521,7 @@ func _title(w: float, h: float) -> void:
 				kw += _cap(key, Vector2(px + kw, py - 9), 22, a, true) + 10.0
 		draw_string_outline(f, Vector2(px + kw + 6, py), r[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, 6, Color(INK, a))
 		draw_string(f, Vector2(px + kw + 6, py), r[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(CREAM, a))
-	var foot := "F2 Tuning     F3 Controls: %s     F4 View: %s     Esc Pause     M Mute" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
+	var foot := "F2 Tuning     F3 Controls: %s     F4 View: %s     V Replay     Esc Pause     M Mute" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
 	draw_string_outline(f, Vector2(x, h - 34), foot, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, 5, Color(INK, a))
 	draw_string(f, Vector2(x, h - 34), foot, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color(K.TEAL, a))
 	hud.text_on(self, "DAMND AMUSEMENTS", Vector2(w - 48, h - 34), 26, Color(K.GOLD, a), 2)
