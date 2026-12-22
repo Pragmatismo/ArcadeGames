@@ -3,6 +3,7 @@ extends Node3D
 ## Each one is noted down once, with where it starts and how fast it goes. The graphics card does the rest
 ## (see art/sprite.gdshader), so a screen full of wreckage costs two draw calls and no script time.
 
+const T = preload("tuning.gd")
 const K = preload("kit.gd")
 const SOFT := 1000 # sprites kept at once; the oldest makes way
 const HARD := 240 # solid pieces
@@ -55,6 +56,8 @@ func _pool(mesh: Mesh, n: int, m: Material) -> MultiMesh:
 	return mm
 
 func _put(kind: int, p: Vector3, v: Vector3, size: float, life: float, c: Color, grow := 0.0, grav := 0.0, drag := 0.0, spin := 0.0, rise := 50.0) -> void:
+	if kind <= FIRE and T.v.smoke < 1.0 and randf() > T.v.smoke:
+		return
 	soft.set_instance_transform(si, Transform3D(Basis(v, Vector3(size, grow, grav), Vector3(clock, spin, rise)), p))
 	soft.set_instance_color(si, c)
 	soft.set_instance_custom_data(si, Color(drag, life, randf(), kind))

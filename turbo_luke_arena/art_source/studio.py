@@ -21,7 +21,12 @@ def reset(w, h, samples):
     s.render.resolution_x, s.render.resolution_y = w, h; s.render.film_transparent = True; s.render.image_settings.file_format = "PNG"; s.render.image_settings.color_mode = "RGBA"; s.render.image_settings.color_depth = "16"
     s.view_settings.view_transform = "Standard"; s.render.threads_mode = "AUTO"
     wd = bpy.data.worlds.new("w"); s.world = wd; wd.use_nodes = True; wd.node_tree.nodes["Background"].inputs[0].default_value = (.05, .03, .09, 1); wd.node_tree.nodes["Background"].inputs[1].default_value = 1.0
-    return s
+    # shiny things need something to reflect: the same brochure sky as the game's chrome
+    t = wd.node_tree; N, L = t.nodes, t.links; bg = N["Background"]; lp, tc, sep, cr, mx = N.new("ShaderNodeLightPath"), N.new("ShaderNodeTexCoord"), N.new("ShaderNodeSeparateXYZ"), N.new("ShaderNodeValToRGB"), N.new("ShaderNodeMix"); mx.data_type = "RGBA"
+    mr = N.new("ShaderNodeMapRange"); mr.inputs[1].default_value = -1; mr.inputs[2].default_value = 1; L.new(tc.outputs["Generated"], sep.inputs[0]); L.new(sep.outputs[2], mr.inputs[0]); L.new(mr.outputs[0], cr.inputs[0]); e = cr.color_ramp.elements
+    stops = [(0, "1a0a2e"), (.30, "6a1a5a"), (.485, "2a0f3a"), (.50, "ffe0d0"), (.60, "ff9ac0"), (.74, "8fd8ff"), (.88, "ffffff"), (1, "c8e8ff")]; e[0].position, e[0].color = stops[0][0], lin(stops[0][1]); e[1].position, e[1].color = stops[-1][0], lin(stops[-1][1])
+    for p_, c_ in stops[1:-1]: q = e.new(p_); q.color = lin(c_)
+    L.new(lp.outputs["Is Glossy Ray"], mx.inputs[0]); mx.inputs[6].default_value = (.05, .03, .09, 1); L.new(cr.outputs[0], mx.inputs[7]); L.new(mx.outputs[2], bg.inputs[0]); return s
 
 def camera(at, look, fov, roll=0.0):
     c = bpy.data.cameras.new("c"); o = bpy.data.objects.new("c", c); bpy.context.scene.collection.objects.link(o); c.angle = math.radians(fov); c.sensor_fit = "VERTICAL"
@@ -48,7 +53,7 @@ def mesh(name, v, faces, m, smooth=True, sub=0, uv=None, col=None, game=True, cu
             for k in q: l.data[i].uv = k; i += 1
     if col is not None:
         a = me.color_attributes.new("paint", "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.column_stack([col, np.ones(len(col))]).ravel())
-    if cut is not None: a = me.attributes.new("cut", "FLOAT", "POINT"); a.data.foreach_set("value", np.asarray(cut, np.float32))
+    a = me.attributes.new("cut", "FLOAT", "POINT"); a.data.foreach_set("value", np.ones(len(v), np.float32) if cut is None else np.asarray(cut, np.float32))
     if smooth: me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); me.materials.append(m)
     if sub: s = o.modifiers.new("s", "SUBSURF"); s.levels = s.render_levels = sub
@@ -85,7 +90,7 @@ def fabric(name, col, rough=.45, sheen=.5, coat=0.0, fold=.35, size=9.0, weave=0
     a = N.new("ShaderNodeAttribute"); a.attribute_name = "cut"; g = N.new("ShaderNodeMath"); g.operation = "GREATER_THAN"; g.inputs[1].default_value = 0.0; L.new(a.outputs["Fac"], g.inputs[0]); L.new(g.outputs[0], p.inputs["Alpha"]); return m
 
 # ---------------------------------------------------------------- the face
-def skin(tone, lips, lids, blush, liner="12060c", gloss=.36):
+def skin(tone, lips, lids, blush, scalp="1a0c10", gloss=.36):
     """tone etc are colours; the MakeHuman masks say where the makeup goes"""
     T = os.path.join(pp.MH, "textures"); m = bpy.data.materials.new("skin"); m.use_nodes = True; t = m.node_tree; N = t.nodes; L = t.links; p = N["Principled BSDF"]
     uv = N.new("ShaderNodeUVMap"); uv.uv_map = "uv"
@@ -95,7 +100,7 @@ def skin(tone, lips, lids, blush, liner="12060c", gloss=.36):
     def over(fac, col, amt=1.0):
         nonlocal cur
         x = N.new("ShaderNodeMix"); x.data_type = "RGBA"; k = N.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.inputs[1].default_value = amt; L.new(fac, k.inputs[0]); L.new(k.outputs[0], x.inputs[0]); L.new(cur, x.inputs[6]); x.inputs[7].default_value = lin(col); cur = x.outputs[2]
-    over(sep.outputs[0], blush, .55); over(sep.outputs[1], lids, .85); over(mask("lips"), lips, .93); over(sep.outputs[2], liner, .95)
+    over(sep.outputs[0], blush, .55); over(sep.outputs[1], lids, .85); over(mask("lips"), lips, .93); over(sep.outputs[2], scalp, .92); over(mask("fingernails"), "ff2f7a", .95)
     L.new(cur, p.inputs["Base Color"])
     r = N.new("ShaderNodeMapRange"); L.new(mask("lips"), r.inputs[0]); r.inputs[3].default_value = gloss + .06; r.inputs[4].default_value = .16; L.new(r.outputs[0], p.inputs["Roughness"])
     p.inputs["Subsurface Weight"].default_value = .22; p.inputs["Subsurface Radius"].default_value = (1.0, .32, .16); p.inputs["Subsurface Scale"].default_value = .010; p.inputs["Specular IOR Level"].default_value = .42; p.inputs["Coat Weight"].default_value = .10; p.inputs["Coat Roughness"].default_value = .32
@@ -127,7 +132,7 @@ class Head:
     def liner(s, m, thick=.00085, wing=.007):
         """a line of kohl along the upper lid, flicked out at the corner"""
         for k in "lr":
-            fs = [q for q, _ in s.b.g[f"helper-{k}-eyelashes-1"]]; ids = np.unique([i for q in fs for i in q]); c = s.eye[k.upper()][0]; far = {i: np.linalg.norm(s.v[i] - c) for i in ids}; roots = set()
+            fs = [q for q, _ in s.b.g[f"helper-{k}-eyelashes-2"]]; ids = np.unique([i for q in fs for i in q]); c = s.eye[k.upper()][0]; far = {i: np.linalg.norm(s.v[i] - c) for i in ids}; roots = set()
             for q in fs: roots |= set(sorted(q, key=lambda i: far[i])[:2])
             pr = sorted(roots, key=lambda i: s.rest[i][0] * (1 if k == "r" else -1)); P = s.v[pr]; out = (P[-1] - P[-3]); out /= np.linalg.norm(out); tip = P[-1] + (out + np.array([0, .75, .15]) @ s.R.T) * wing * .62
             from kit import tube, curve; path = curve(np.vstack([P[1:], [tip]]), 40); fr = np.array([0, 0, -1.0]) @ s.R.T; w = np.interp(np.linspace(0, 1, 40), [0, .3, .82, 1], [.25, .8, 1.35, .1]) * thick
@@ -140,12 +145,17 @@ class Head:
         if not hasattr(s, "rtree"): s.rtree = BVHTree.FromPolygons([Vector(p) for p in s.rest], s.F)
         h = s.rtree.ray_cast(Vector(start), Vector(way).normalized()); p = np.array(h[0]) if h[0] is not None else np.asarray(start, float); a = s.on_rest(p); n = s.tree.find_nearest(Vector(a)); return a + np.array(n[1]) * lift, np.array(n[1])
     def to(s, p): return np.asarray(p, float) @ s.R.T + s.t  # from resting head space to where it is now
-    def body(s, m, sub=2, blush=1.0, lids=1.0, wing=1.0):
+    def body(s, m, sub=2, blush=1.0, lids=1.0, wing=1.0, stubble=0.0):
         r = s.rest; col = np.zeros((len(r), 3)); keep = [i for i in range(len(s.F))]
         for k in "LR":
             e = s.e0[k]; sx = -1 if k == "L" else 1; d = r - e; ox = d[:, 0] * sx; oy = d[:, 1]
             col[:, 0] = np.maximum(col[:, 0], blush * np.exp(-((ox - .012) / .022) ** 2 - ((oy + .034 - ox * .45) / .014) ** 2) * (r[:, 2] < e[2] + .06))
             up = np.exp(-((ox - .004) / .021) ** 2 - ((oy - .0125 - np.maximum(ox, 0) * .30) / .0085) ** 2) * (r[:, 2] < e[2] + .04); col[:, 1] = np.maximum(col[:, 1], lids * up)
+        if stubble:  # shares the eyeshadow's channel
+            e = (s.e0["L"] + s.e0["R"]) / 2; y_ = r[:, 1] - e[1]; jaw = np.clip((-.046 - y_) / .016, 0, 1) * np.clip((y_ + .150) / .03, 0, 1) * np.clip((e[2] + .105 - r[:, 2]) / .03, 0, 1); lip = np.exp(-(r[:, 0] / .034) ** 4 - ((y_ + .076) / .014) ** 4); tash = np.exp(-(r[:, 0] / .030) ** 4 - ((y_ + .058) / .008) ** 2); col[:, 1] = np.maximum(jaw * (1 - lip * .9), tash * .9) * stubble
+        if hasattr(s, "sc"):  # the scalp is painted dark, so a parting reads as hair rather than skin
+            from hair import LINE_A, LINE_Y
+            a = np.arctan2(np.abs(r[:, 0]), -(r[:, 2] - s.sc.c[2])); over = r[:, 1] - s.sc.e[1] - np.interp(a, LINE_A, LINE_Y) - s.sc.line; col[:, 2] = np.clip((over + .001) / .010, 0, 1) * (np.linalg.norm((r - s.sc.c) / s.sc.rad, axis=1) < 1.35)
         uv = [[tuple(s.b.uv[i]) for i in q] for _, q in s.b.g["body"]]
         s.ob = mesh("body", s.v, s.F, m, True, sub, uv, col); return s.ob
     def eyes(s, look, iris, big=.56):
@@ -153,7 +163,7 @@ class Head:
     def lashes(s, m, upper=1.0, lower=.55, n=74, thick=.00016):
         out = []
         for k in "lr":
-            for part, long in (("1", upper), ("2", lower)):
+            for part, long in (("2", upper), ("1", lower)):
                 fs = [q for q, _ in s.b.g.get(f"helper-{k}-eyelashes-{part}", [])]
                 if not fs: continue
                 # each strip has a root edge on the lid and a tip edge in the air
@@ -163,9 +173,9 @@ class Head:
                     q2 = sorted(q, key=lambda i: far[i]); roots += [tuple(sorted(q2[:2]))]; tips += [tuple(sorted(q2[2:]))]
                 pr = sorted({i for e in roots for i in e}, key=lambda i: s.rest[i][0]); pt = sorted({i for e in tips for i in e}, key=lambda i: s.rest[i][0])
                 A, T = s.v[pr], s.v[pt]; g = np.random.default_rng(3)
-                for j in range(int(n * (1 if part == "1" else .7))):
-                    u = (j + g.uniform(-.3, .3)) / n * (1 if part == "1" else 1 / .7); u = min(max(u, 0), 1); a = np.array([np.interp(u, np.linspace(0, 1, len(A)), A[:, i]) for i in range(3)]); b = np.array([np.interp(u, np.linspace(0, 1, len(T)), T[:, i]) for i in range(3)])
-                    out_ = u if k == "r" else 1 - u; b = a + (b - a) * long * (.75 + .55 * out_) * g.uniform(.88, 1.1); w = np.linspace(0, 1, 7)[:, None]; sag = np.array([0, (.0022 if part == "1" else -.0008) * long, 0]) @ s.R.T
+                for j in range(int(n * (1 if part == "2" else .7))):
+                    u = (j + g.uniform(-.3, .3)) / n * (1 if part == "2" else 1 / .7); u = min(max(u, 0), 1); a = np.array([np.interp(u, np.linspace(0, 1, len(A)), A[:, i]) for i in range(3)]); b = np.array([np.interp(u, np.linspace(0, 1, len(T)), T[:, i]) for i in range(3)])
+                    out_ = u if k == "r" else 1 - u; b = a + (b - a) * long * (.75 + .55 * out_) * g.uniform(.88, 1.1); w = np.linspace(0, 1, 7)[:, None]; sag = np.array([0, (.0022 if part == "2" else -.0008) * long, 0]) @ s.R.T
                     out.append(a + (b - a) * w + sag * (w ** 2.2) - sag * .5 * np.sin(w * math.pi))
         if out: hairs(out, (thick, thick * .18), m, "lashes")
     def on_face(s, x, y, lift=.0004):
@@ -177,7 +187,7 @@ class Head:
             e = s.e0[k]; sx = -1 if k == "L" else 1
             for i in range(n):
                 u = g.random(); x = -.017 + .043 * long * u; y = .0215 + lift + (.0075 + arch) * math.sin(min(u / .72, 1.4) * math.pi / 2) - .0105 * max(u - .66, 0) * 2.2; w = .0034 * thick * (1 - u) ** .45 * (1 if u < .75 else .8); off = g.uniform(-1, 1) * w
-                p = np.array([x, y + off]); t = np.array([1.0, (.42 if u < .55 else -.35) + g.uniform(-.12, .12) - off * 60]); t /= np.linalg.norm(t); L = g.uniform(.0045, .0075) * (1 if u < .8 else .7); P = [s.on_face(e[0] + sx * (p[0] + t[0] * L * q), e[1] + p[1] + t[1] * L * q, .0003 + .0007 * q) for q in np.linspace(0, 1, 4)]; out.append(np.array(P))
+                p = np.array([x, y + off]); along = ((.0075 + arch) * math.cos(min(u / .72, 1.4) * math.pi / 2) * math.pi / 2 / .72 - .0231 * (u > .66)) / (.043 * long); t = np.array([1.0, along + max(thick - .8, 0) * .5 * (1 - u) + g.uniform(-.12, .12) - off * 60]); t /= np.linalg.norm(t); L = g.uniform(.0045, .0075) * (1 if u < .8 else .7); P = [s.on_face(e[0] + sx * (p[0] + t[0] * L * q), e[1] + p[1] + t[1] * L * q, .0003 + .0007 * q) for q in np.linspace(0, 1, 4)]; out.append(np.array(P))
         hairs(out, (hair, hair * .35), m, "brows")
 
 def render(path): bpy.context.scene.render.filepath = path; bpy.ops.render.render(write_still=True)

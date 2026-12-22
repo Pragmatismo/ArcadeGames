@@ -15,6 +15,7 @@ var quiet := false
 
 func _ready() -> void:
 	visible = false
+	theme = _look()
 	anchor_left = 1.0
 	anchor_right = 1.0
 	anchor_bottom = 1.0
@@ -63,10 +64,15 @@ func _ready() -> void:
 			g.rockets.clear()
 			g.player.let_go(false)))
 	tog.add_child(_check("Can't lose", false, func(on): g.invincible = on))
+	tog.add_child(_check("Show FPS", false, func(on): g.hud.count_fps = on))
 	tog.add_child(_button("Open tunnel now", func(): g.open_tunnel()))
 	tog.add_child(_button("Rebuild arena", func(): g.new_game(g.zone)))
 	tog.add_child(_button("Next level", func(): g.skip_to(g.zone + 1)))
 	tog.add_child(_button("Fight Charlie", func(): g.skip_to(5)))
+	tog.add_child(_button("Watch the intro", func():
+		visible = false
+		g.skip_to(1)
+		g.intro.start()))
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -82,6 +88,19 @@ func _ready() -> void:
 		for d in grp[1]:
 			_row(list, d)
 	paint_style()
+
+## The game's own lettering, and sliders in Luke's colours.
+func _look() -> Theme:
+	var th := Theme.new()
+	th.default_font = preload("art/fonts/Kanit-SemiBold.ttf")
+	for q in [["slider", Color("2c1a45")], ["grabber_area", K.TEAL.darkened(0.25)], ["grabber_area_highlight", K.TEAL]]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = q[1]
+		sb.set_corner_radius_all(4)
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		th.set_stylebox(q[0], "HSlider", sb)
+	return th
 
 func _label(s: String, px: int, c := Color.WHITE) -> Label:
 	var l := Label.new()

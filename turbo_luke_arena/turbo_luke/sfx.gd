@@ -9,6 +9,7 @@ var engine := AudioStreamPlayer.new()
 var jet := AudioStreamPlayer.new()
 var next := 0
 var muted := false
+var level := 1.0
 
 func _ready() -> void:
 	for i in 14:
@@ -75,7 +76,7 @@ func _loop(hz: float, noise: float) -> AudioStreamWAV:
 	return w
 
 func _db(x: float) -> float:
-	return -80.0 if muted else linear_to_db(maxf(0.0001, x * T.v.volume))
+	return -80.0 if muted else linear_to_db(maxf(0.0001, x * T.v.volume * level))
 
 func play(k: String) -> void:
 	var a := voices[next]

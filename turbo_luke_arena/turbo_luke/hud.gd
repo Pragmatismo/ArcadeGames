@@ -12,8 +12,12 @@ const SMALL = preload("art/fonts/Kanit-SemiBold.ttf")
 const SCRIPT = preload("art/fonts/MrDafoe-Regular.ttf")
 const NAMES := {"GEMMA": "Gasoline Gemma", "CHARLIE": "Carburetor Charlie", "COMMAND": "Stella, Turbo Command", "LUKE": "Turbo Luke"}
 const TINTS := {"GEMMA": Color("ff2f8a"), "CHARLIE": Color("ff8a2a"), "COMMAND": Color("35e6d5"), "LUKE": Color("35e6d5")}
-## Where the face is in each portrait, as a square: left, top, size (0 to 1 of the width)
-const CROPS := {"stella": Rect2(0.16, 0.02, 0.74, 0.74), "luke": Rect2(0.30, 0.04, 0.56, 0.56), "gemma": Rect2(0.12, 0.02, 0.76, 0.76), "charlie": Rect2(0.12, 0.02, 0.76, 0.76)}
+const FACES = preload("art/faces/small.webp") # a row for each of them, in the frames rest, mid, open, blink
+const ROWS := ["COMMAND", "LUKE", "GEMMA", "CHARLIE"]
+## What they say when they've got you
+const GLOATS := {
+	"GEMMA": ["Is that all you've got, handsome?", "Sweep him up, boys. Mind the hair.", "Out of gas already, sugar?", "Same time tomorrow, Turbo Luke?"],
+	"CHARLIE": ["Nobody scratches my carbs!", "That's what you get, pretty boy!", "Eight barrels, baby. Count 'em."]}
 
 var g
 var bold: Font = BIG
@@ -21,6 +25,7 @@ var plain: Font = SMALL
 var over: ColorRect # speed streaks and damage, under everything else
 var over_m: ShaderMaterial
 var faces := {}
+var coming := {} # big portraits on their way
 var msg_was := ""
 var msg_at := -9.0
 var hp_ghost := 100.0
@@ -30,6 +35,9 @@ var last := 0.0
 var spoke := "" # who is on the radio, kept while the panel slides away
 var said := ""
 var slide := 0.0
+var count_fps := false
+var gone := 0.0 # seconds since he was wiped out
+var gloat := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -43,21 +51,38 @@ func _ready() -> void:
 	over.material = over_m
 	add_child(over)
 
-## frame: rest, mid, open or blink
+func _file(who: String, frame: String) -> String:
+	return "res://turbo_luke/art/faces/%s_%s.webp" % [{"COMMAND": "stella"}.get(who, who.to_lower()), frame]
+
+## Starts loading somebody's big portraits in the background, so that showing them never drops a frame.
+func fetch(who: String, frames := ["rest", "mid", "open", "blink"]) -> void:
+	for f in frames:
+		var k := _file(who, f)
+		if not faces.has(k) and not coming.has(k) and ResourceLoader.exists(k) and ResourceLoader.load_threaded_request(k) == OK:
+			coming[k] = true
+
+## The big portraits are only kept while they're needed.
+func forget() -> void:
+	for k in coming:
+		ResourceLoader.load_threaded_get(k)
+	coming.clear()
+	faces.clear()
+
+## A big portrait. frame: rest, mid, open or blink; Luke also has down, downmid and downopen, for his goggles
 func face(who: String, frame := "rest") -> Texture2D:
-	var k = {"COMMAND": "stella"}.get(who, who.to_lower()) + "_" + frame
+	var k := _file(who, frame)
 	if not faces.has(k):
-		var path := "res://turbo_luke/art/faces/%s.webp" % k
-		faces[k] = load(path) if ResourceLoader.exists(path) else null
-	return faces[k] if faces[k] else (face(who) if frame != "rest" else null)
+		if not ResourceLoader.exists(k):
+			return face(who) if frame != "rest" else null
+		faces[k] = ResourceLoader.load_threaded_get(k) if coming.has(k) else load(k)
+		coming.erase(k)
+	return faces[k]
 
 ## Which frame to show for someone in the middle of talking.
-func lips(who: String, talking: bool, t: float) -> Texture2D:
+func lips(who: String, talking: bool, t: float) -> String:
 	if fmod(t + who.length() * 0.7, 3.4) < 0.13:
-		return face(who, "blink")
-	if not talking:
-		return face(who)
-	return face(who, ["rest", "mid", "open", "mid"][int(absf(sin(t * 7.3) + sin(t * 11.9 + 1.0)) * 2.0) % 4])
+		return "blink"
+	return ["rest", "mid", "open", "mid"][int(absf(sin(t * 7.3) + sin(t * 11.9 + 1.0)) * 2.0) % 4] if talking else "rest"
 
 # ---------------------------------------------------------------- lettering and shapes
 
@@ -117,20 +142,18 @@ func flame_icon(c: Vector2, r: float, col: Color) -> void:
 		o.append(c + q * r)
 	draw_colored_polygon(o, col)
 
-## A portrait in a slanted frame.
-func portrait(who: String, tex: Texture2D, p: Vector2, size_px: float, tint: Color, wash := Color.WHITE) -> void:
+## A little face in a slanted frame.
+func portrait(who: String, frame: String, p: Vector2, size_px: float, tint: Color, wash := Color.WHITE) -> void:
 	var s := size_px * 0.10
 	var box := PackedVector2Array([p + Vector2(s, 0), p + Vector2(size_px + s, 0), p + Vector2(size_px, size_px), p + Vector2(0, size_px)])
 	var grown := PackedVector2Array([box[0] + Vector2(-5, -6), box[1] + Vector2(7, -6), box[2] + Vector2(5, 6), box[3] + Vector2(-7, 6)])
 	draw_colored_polygon(grown, INK)
 	draw_polygon(box, PackedColorArray([tint.darkened(0.25), tint.darkened(0.5), tint.darkened(0.72), tint.darkened(0.6)]))
-	if tex:
-		var k: Rect2 = CROPS.get({"COMMAND": "stella"}.get(who, who.to_lower()), Rect2(0, 0, 1, 1))
-		var asp := float(tex.get_width()) / tex.get_height()
-		var u := func(q: Vector2) -> Vector2:
-			var f := (q - p) / size_px
-			return Vector2(k.position.x + f.x * k.size.x, (k.position.y + f.y * k.size.y) * asp)
-		draw_polygon(box, PackedColorArray([wash, wash, wash, wash]), PackedVector2Array([u.call(box[0]), u.call(box[1]), u.call(box[2]), u.call(box[3])]), tex)
+	var at := Vector2(maxi(["rest", "mid", "open", "blink"].find(frame), 0), ROWS.find(who)) * 0.25
+	var uv := PackedVector2Array()
+	for q in box:
+		uv.append(at + (q - p) / size_px * 0.25 / 1.12)
+	draw_polygon(box, PackedColorArray([wash, wash, wash, wash]), uv, FACES)
 	draw_polyline(PackedVector2Array([box[0], box[1], box[2], box[3], box[0]]), tint, 4.0, true)
 
 func _on_screen(p: Vector3) -> Vector2:
@@ -161,6 +184,11 @@ func _process(dt: float) -> void:
 	if p.caught > last + 0.4:
 		hurt = maxf(hurt, clampf((p.caught - last) / 22.0, 0.25, 1.0))
 	last = p.caught
+	gone = gone + dt if g.state == "dead" else 0.0
+	if gone > 0.0 and gloat == "":
+		gloat = GLOATS[_villain()].pick_random()
+	elif gone <= 0.0:
+		gloat = ""
 	hurt = maxf(0.0, hurt - dt * 1.8)
 	var low := maxf(0.0, (p.caught - 60.0) / 40.0) * (0.55 + 0.45 * sin(g.time * 9.0)) if playing else 0.0
 	hp_ghost = maxf(100.0 - p.caught, move_toward(hp_ghost, 100.0 - p.caught, dt * (6.0 if hurt > 0.2 else 45.0)))
@@ -181,6 +209,8 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var p = g.player
+	if count_fps:
+		text("%d FPS" % Engine.get_frames_per_second(), Vector2(w * 0.5, 34), 24, K.GOLD, 1, plain)
 	if g.state in ["title", "intro"]:
 		return # these have their own pictures: see intro.gd
 	if g.state == "play" and g.views.glance > 0.0:
@@ -226,15 +256,7 @@ func _draw() -> void:
 		text(g.toast, Vector2(w * 0.5, h * 0.36), 54, Color(K.TEAL, a), 1)
 		text(g.toast2, Vector2(w * 0.5, h * 0.36 + 44), 30, Color(CREAM, a), 1, plain)
 	if g.state == "dead":
-		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55))
-		draw_set_transform(Vector2(w * 0.5, h * 0.42), -0.05)
-		text("Wiped out!", Vector2.ZERO, 210, K.PINK, 1, SCRIPT)
-		draw_set_transform(Vector2.ZERO)
-		text("SCORE  %d        ZONE  %d" % [g.score, g.zone], Vector2(w * 0.5, h * 0.53), 54, CREAM, 1)
-		cap("SPACE", Vector2(w * 0.5 - 330, h * 0.62), 32)
-		text("CARRY ON FROM HERE", Vector2(w * 0.5 - 246, h * 0.62 + 13), 36, K.TEAL)
-		cap("R", Vector2(w * 0.5 + 190, h * 0.62), 32)
-		text("START OVER", Vector2(w * 0.5 + 228, h * 0.62 + 13), 36, CREAM)
+		_wiped_out(w, h)
 	elif g.paused:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.45))
 		text("PAUSED", Vector2(w * 0.5, h * 0.48), 130, CREAM, 1)
@@ -460,12 +482,57 @@ func _radio(w: float) -> void:
 	text(NAMES.get(spoke, spoke), Vector2(x + 192, y + 48), 38, tint, 0, SCRIPT)
 	draw_multiline_string(SMALL, Vector2(x + 184, y + 80), said, HORIZONTAL_ALIGNMENT_LEFT, 414, 25, 3, CREAM)
 
+func _villain() -> String:
+	return "CHARLIE" if g.level.has("boss") else "GEMMA"
+
+## Somebody big, sliding in from the right. in_: 0 off the screen, 1 in place
+func _star(who: String, frame: String, middle: float, tall: float, in_: float, w: float, h: float) -> void:
+	var tex := face(who, frame)
+	if tex == null or in_ <= 0.0:
+		return
+	var wd := tall * tex.get_width() / tex.get_height()
+	var x := middle - wd * 0.5 + (1.0 - in_) * (w - middle + wd * 0.5)
+	var turn := who == "CHARLIE" # painted facing the other way
+	for i in 2: # a hard shadow, then the picture
+		var o := Vector2(26, 12) * (1 - i)
+		draw_texture_rect(tex, Rect2(x + o.x, h - tall + o.y, -wd if turn else wd, tall), false, Color.WHITE if i else Color(0.10, 0.02, 0.22, 0.6))
+
+func _wiped_out(w: float, h: float) -> void:
+	var who := _villain()
+	var tint: Color = TINTS[who]
+	draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55 * minf(gone * 3.0, 1.0)))
+	var e := 1.0 - pow(1.0 - clampf((gone - 0.45) / 0.45, 0.0, 1.0), 3.0)
+	# a slash of their colours to stand in front of
+	var x := lerpf(w + 200.0, w * 0.60, e)
+	draw_colored_polygon(PackedVector2Array([Vector2(x + 210, 0), Vector2(w + 500, 0), Vector2(w + 500, h), Vector2(x - 110, h)]), Color(tint.darkened(0.62), 0.92))
+	draw_colored_polygon(PackedVector2Array([Vector2(x + 196, 0), Vector2(x + 222, 0), Vector2(x - 98, h), Vector2(x - 124, h)]), tint)
+	draw_colored_polygon(PackedVector2Array([Vector2(x + 160, 0), Vector2(x + 172, 0), Vector2(x - 148, h), Vector2(x - 160, h)]), K.TEAL)
+	var talk := gone > 1.0 and gone < 2.9
+	_star(who, lips(who, talk, g.time), w * 0.805, h * 0.92, e, w, h)
+	if gloat != "" and gone > 0.95:
+		var u := clampf((gone - 0.95) / 0.15, 0.0, 1.0)
+		plate(Vector2(w - 700 + 60 * (1.0 - u), h - 152), 640, 100, tint, K.TEAL, 0.9 * u)
+		text(NAMES[who], Vector2(w - 656, h - 160), 46, Color(tint, u), 0, SCRIPT)
+		text(gloat, Vector2(w - 652, h - 92), 33, Color(CREAM, u), 0, plain)
+	var c := w * 0.32
+	draw_set_transform(Vector2(c, h * 0.42), -0.05)
+	text("Wiped out!", Vector2.ZERO, 200, K.PINK, 1, SCRIPT)
+	draw_set_transform(Vector2.ZERO)
+	text("SCORE  %d        ZONE  %d" % [g.score, g.zone], Vector2(c, h * 0.53), 50, CREAM, 1)
+	cap("SPACE", Vector2(c - 330, h * 0.62), 32)
+	text("CARRY ON FROM HERE", Vector2(c - 246, h * 0.62 + 13), 36, K.TEAL)
+	cap("R", Vector2(c + 190, h * 0.62), 32)
+	text("START OVER", Vector2(c + 228, h * 0.62 + 13), 36, CREAM)
+
 func _card(w: float, h: float) -> void:
 	if g.card_t <= 0.0:
 		return
 	var a := clampf(g.card_t * 2.0, 0.0, 1.0)
 	var push := pow(1.0 - clampf((4.5 - g.card_t) * 2.5, 0.0, 1.0), 3.0) * 1400.0
 	var y := h * 0.30
+	if g.level.has("boss") and g.card_t > 1.6: # the boss drops in to say hello
+		var e := 1.0 - pow(1.0 - clampf((4.3 - g.card_t) / 0.4, 0.0, 1.0), 3.0)
+		_star("CHARLIE", lips("CHARLIE", g.card_t < 3.6, g.time), w * 0.80, h * 0.80, e * clampf((g.card_t - 1.6) / 0.25, 0.0, 1.0), w, h)
 	# two paint strokes tear across behind the name
 	draw_set_transform(Vector2(w * 0.5, y + 40), -0.05)
 	slab(Vector2(-760 - push, -66), 1400, 118, Color(INK, 0.82 * a))

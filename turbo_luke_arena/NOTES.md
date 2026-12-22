@@ -24,6 +24,59 @@ In the air above a bowl or half-pipe, jump again to go out over the top instead 
 ## Action views
 F4 swaps between them: Off, Action cam (slow-motion replay, top left; speed, distance and width are sliders), Rear mirror (along the bottom), Look back (slow-motion shot of Luke with the crash behind him, for pile-ups and nothing smaller), Comic panels (freeze frames down the left).
 
+## The art
+The game plays exactly as it does on `main`. Only the look, the opening film and the screen display are different, so the two branches can be shown side by side:
+
+```
+git worktree add ../ArcadeGames-before main     the old look, in a folder of its own next to this one
+```
+
+Open `turbo_luke_arena/project.godot` in each. Settings are shared between them. (Or switch one folder back and forth with `git checkout main` and `git checkout art-upgrade`, with Godot closed.)
+
+**The idea:** a 1940s pin-up airbrush artist who woke up in 1987. Creamy highlights, violet shadows and hard rim light on the people and machines; neon, chrome and a permanent sunset behind them.
+
+**Colours mean something**, so the picture can be read at 200 mph:
+
+| Colour | Means |
+|---|---|
+| Teal and white | Luke, and anything he can use: posts, crystals, the way out |
+| Gold | Edges and ramp lips: things to launch from |
+| Orange stripes | Jump it or smash it |
+| Hot pink glow, stacks of televisions | Smash it |
+| Red with a flame | It explodes |
+| Plain dark blue | Solid. Go round |
+| Orange and red machines with a hot rim light | Trouble |
+
+- Ground and sky stay dark or soft where the action is, so bright always means "look here".
+- Each level has one palette (`levels.gd`): sky, sun, clouds, ground, grid, zigzag and wall. Change it there and everything follows.
+
+**Kept light on purpose.** No real-time lights, shadows or glow pass: the light is painted into the models and shaders. Scenery is drawn in batches, and effects are done by the graphics card. It asks for less than half as many draw calls as the old look, with a third as many nodes. If a slow machine ever struggles, thin out `mist` and `halos` first (`fx.gd`, `glints.gd`).
+
+## The opening
+14.3 seconds, any key skips it, and it plays again if the title is left alone for 45 seconds. F2 has a button for it too.
+
+Stella at Turbo Command calls Luke; he snaps his goggles down; The Backfires chase him to their own blockade and he jumps it.
+
+- `intro.gd` is the film. The cuts, lines and mouth shapes are listed at the top.
+- `art/intro.ogg` is the soundtrack. The voices are made by a computer, as stand-ins. To use actors, put recordings with the same names in `art_source/voices/` and run `soundtrack.py`. It prints new mouth shapes to paste into `intro.gd`.
+
+## Making the art again
+Everything in `turbo_luke/art/` is made by the scripts in `art_source/`, which Godot ignores. You only need them to change something.
+
+| Script | Makes |
+|---|---|
+| `luke.py`, `raiders.py`, `charlie.py`, `props.py` | The 3D models. Shared parts are in `kit.py`, `parts.py`, `people.py` and `figure.py` |
+| `sky.py`, `textures.py`, `decals.py`, `ads.py`, `logo.py` | Clouds, smoke and fire, paintwork, billboards, logo |
+| `portraits.py`, then `paintover.py` | The four portraits: photographed in 3D, then painted over |
+| `voices.py`, then `soundtrack.py` | The opening's voices and music |
+
+They need Python with `bpy`, `numpy`, `scipy`, `opencv-python`, and a C compiler. The people also need the free MakeHuman body data (`mpfb2`), whose location is set at the top of `people.py`.
+
+## Credits
+- Body shapes: MakeHuman, CC0
+- Lettering: Kanit (Cadson Demak) and Mr Dafoe (Sudtipos), both under the Open Font License, in `art/fonts`. The logo is drawn from TeX Gyre Heros
+- Stand-in voices: Kokoro, Apache 2.0
+
 ## The core idea
 Luke isn't stronger than the pack, he outclasses it. In range of the bats he lasts seconds. So he zooms past, whips round a pole, hooks one raider, drags it away from its mates and burns it while they wrestle side by side.
 
@@ -91,14 +144,15 @@ Bats, rockets and crashes fill the danger bar. It heals slowly, and only after t
 - He carries turbo crystals to besieged outposts. "You're our only hope!"
 - Battle zone (rough ring), then tunnel dash, then the next zone. Every fifth zone: a boss and an outpost saved.
 - Rivals are The Backfires: hot leather and grease, led by Gasoline Gemma, with Carburetor Charlie as first boss.
-- Art: Petty-style airbrushed pin-ups for title, intros and nose art. Neon zigzags and jet flame for the track.
+- Art: Petty-style airbrushed pin-ups for the people. Neon zigzags, chrome and jet flame for everything else.
+- Luke's voice at Turbo Command is Stella. Gemma does the gloating when he's wiped out, and Charlie on his own level.
 - Single player first. Head-to-head maybe later.
 
-## In the prototype
+## In the game so far
 Large zone with a vert ramp all the way round, drainage ditches, curved banks, big jumps, breakable walls and scrap towers. Tunnel dash with four slingshot corners, heat, all scarf moves, flame trail, raider pack with Bruisers and Rocketeers, ramps, barricades, fuel drums, crystals, scoring, combos, tuning menu.
 
 ## Not built yet
-Gasoline Gemma as a boss, outposts, intro scene, leaderboard with initials, real art, music and proper sound.
+Gasoline Gemma as a boss, outposts, leaderboard with initials, music during play and proper sound effects.
 
 ## The arena
 - About 1 km across. `Arena size` and `Ditch depth` in F2 change it (press Rebuild arena).
@@ -129,4 +183,7 @@ Gasoline Gemma as a boss, outposts, intro scene, leaderboard with initials, real
 | `controls.gd` | The four control styles |
 | `views.gd` | The action views |
 | `hud.gd`, `menu.gd` | Screen display and F2 menu |
-| `scarf.gd`, `fx.gd`, `sfx.gd`, `kit.gd` | Scarf cloth, effects, sounds, mesh helpers |
+| `intro.gd` | The opening film and the title screen |
+| `look.gd`, `models.gd`, `batch.gd` | Materials and level colours, the 3D models, drawing lots of things at once |
+| `scarf.gd`, `fx.gd`, `glints.gd` | Scarf cloth, explosions and smoke, shadows and pools of light |
+| `sfx.gd`, `kit.gd` | Sounds, small helpers |

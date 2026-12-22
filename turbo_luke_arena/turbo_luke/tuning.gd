@@ -139,6 +139,10 @@ const GROUPS := [
 		["replay_zoom", "Crash cam width", 5, 50, 1, 17, "How much of the scene it takes in, in metres"],
 		["volume", "Sound volume", 0, 1, 0.05, 0.6, ""],
 	]],
+	["PICTURE: TURN THESE DOWN IF IT STUTTERS", [
+		["sharp", "Resolution", 0.4, 1, 0.05, 1, "1 is full. Only the 3D picture gets softer; the lettering stays crisp"],
+		["smoke", "Smoke and fire", 0.2, 1, 0.1, 1, "How much of it there is"],
+	]],
 ]
 
 static var v := {}

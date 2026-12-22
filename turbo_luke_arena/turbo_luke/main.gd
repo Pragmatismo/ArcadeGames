@@ -187,6 +187,7 @@ func _actions() -> void:
 # ---------------------------------------------------------------- flow
 
 func new_game(from := 1) -> void:
+	intro.leave()
 	zone = from
 	score = 0
 	combo = 1
@@ -228,6 +229,9 @@ func _exit_tree() -> void:
 func _load_zone(sp: float) -> void:
 	level = Levels.of(zone)
 	look.wear(level)
+	if hud:
+		hud.forget()
+		hud.fetch("CHARLIE" if level.has("boss") else "GEMMA")
 	boss = null
 	boss_t = 4.0
 	radio_q = level.radio.duplicate()
@@ -348,7 +352,7 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("tl_restart"):
 		paused = false
 		new_game()
-	if (state == "title" and intro.ready_to_go()) or (state == "dead" and slow_t <= 0.0):
+	if (state == "title" and intro.ready_to_go()) or (state == "dead" and hud.gone > 0.8):
 		if Input.is_action_just_pressed("tl_grapple") or (Controls.uses_mouse() and not menu.visible and Input.is_action_just_pressed("tl_click_l")):
 			paused = false
 			new_game(zone if state == "dead" else 1) # carry on from the level you reached
@@ -358,6 +362,9 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("tl_view"):
 		next_view()
 	toast_t -= dt
+	var screen := get_viewport()
+	if not is_equal_approx(screen.scaling_3d_scale, T.v.sharp):
+		screen.scaling_3d_scale = T.v.sharp
 	var stopped := halted()
 	_mouse_aim()
 	sfx.hum(player.speed(), player.turbo_on, state == "play" and player.cutout <= 0.0 and not stopped, player.strain if player.has_raider() else 0.0)

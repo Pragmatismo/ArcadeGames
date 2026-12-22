@@ -66,16 +66,20 @@ def fill(sc, G, paths, n, seed, tight=.38, messy=.0022, where=None, spread=1.0, 
         k = max(int(K * cut), 6); out.append(P[:k])
     return out
 
-def roll(sc, a, b, radius, turns=1.6, n=2600, seed=3, bulge=.25, start=None, thick=.35):
+def roll(sc, a, b, radius, turns=1.6, n=2600, seed=3, bulge=.25, start=None, thick=.35, flip=1, wind=1, lean=.45, mess=.0012):
     """a victory roll: hair wound round a line from a to b (head space). start: where the strands grow from"""
-    g = np.random.default_rng(seed); a, b = np.asarray(a, float), np.asarray(b, float); ax = b - a; L = np.linalg.norm(ax); ax /= L; up = np.array([0, 1.0, 0]); X = np.cross(ax, up); X /= np.linalg.norm(X); Y = np.cross(X, ax); out = []
+    g = np.random.default_rng(seed); a, b = np.asarray(a, float), np.asarray(b, float); ax = b - a; L = np.linalg.norm(ax); ax /= L; up = np.array([0, 1.0, 0]); X = np.cross(ax, up); X /= np.linalg.norm(X); Y = np.cross(X, ax) * (1 if (np.cross(X, ax) @ up) > 0 else -1); X = X * wind; out = []
     for i in range(n):
-        u = g.random(); r0 = radius * (1 + bulge * math.sin(math.pi * u)) * (1 - thick * g.random() ** 1.4); c = a + ax * L * u; t0 = g.uniform(-.25, .25); th = np.linspace(0, turns * 2 * math.pi, 40); rr = r0 * (1 - .52 * (th / th[-1]) ** 1.3); wob = g.normal(0, .0012, 3)
+        u = g.random(); r0 = radius * (1 + bulge * math.sin(math.pi * u)) * (1 - thick * g.random() ** 1.4); c = a + ax * L * u; t0 = g.uniform(-.25, .25); th = np.linspace(0, turns * 2 * math.pi, 40); rr = r0 * (1 - .52 * (th / th[-1]) ** 1.3); wob = g.normal(0, mess, 3)
         P = c + np.outer(np.cos(th + t0) * rr, X) + np.outer(np.sin(th + t0) * rr, Y) + np.outer(np.sin(th * .5) * .004 * (u - .5), ax) + np.outer(th / th[-1], wob)
         if start is not None:
-            s = np.asarray(start(u, g), float); q = np.linspace(0, 1, 12)[:, None]; m = (s + P[0]) / 2 + (P[0] - c) * .45; P = np.vstack([(1 - q) ** 2 * s + 2 * q * (1 - q) * m + q ** 2 * P[0], P[1:]])
-        out.append(sc.h.to(P))
+            s = np.asarray(start(u, g), float); q = np.linspace(0, 1, 12)[:, None]; m = (s + P[0]) / 2 + (P[0] - c) * lean; P = np.vstack([(1 - q) ** 2 * s + 2 * q * (1 - q) * m + q ** 2 * P[0], P[1:]])
+        P = P * np.array([flip, 1, 1]); out.append(sc.h.to(P))
     return out
+
+def dome(sc, x, z, lift=0.0):
+    """the top of the skull at a given spot, in head space"""
+    q = 1 - ((x - sc.c[0]) / sc.rad[0]) ** 2 - ((z - sc.c[2]) / sc.rad[2]) ** 2; return np.array([x, sc.c[1] + sc.rad[1] * math.sqrt(max(q, 0)) + lift, z])
 
 def fur(points, normals, faces, long=.022, n=9000, seed=5, comb=(0, -.3, 0)):
     g = np.random.default_rng(seed); out = []; faces = [q for q in faces if len(q) == 4]; m = len(faces); tuft = g.normal(0, .30, (m, 3))
