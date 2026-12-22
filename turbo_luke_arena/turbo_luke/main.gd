@@ -11,7 +11,7 @@ const Terrain = preload("terrain.gd")
 const Player = preload("player.gd")
 const Raider = preload("raider.gd")
 const Rocket = preload("rocket.gd")
-const Boss = preload("boss.gd")
+const BOSSES := {"charlie": preload("charlie.gd")}
 const Levels = preload("levels.gd")
 const Pack = preload("pack.gd")
 const Flames = preload("flames.gd")
@@ -237,6 +237,7 @@ func new_game(from := 1) -> void:
 	combo = 1
 	player.heat = 0.0
 	player.caught = 0.0
+	player.hurt_t = 0.0
 	player.cutout = 0.0
 	player.visible = true
 	_load_zone(20.0)
@@ -351,17 +352,15 @@ func say(s: String, c := Color.WHITE, t := 1.1) -> void:
 	msg_col = c
 	msg_t = t
 
-## One of Charlie's carburettors comes off in Luke's scarf.
-func carb_off(r, where: Vector3) -> void:
+## Something falls off a boss: a third of the bar gone.
+func part_off(r, where: Vector3, words: String) -> void:
 	fx.explode(where, 2.2)
 	fx.debris(where, 40, K.GOLD)
-	slow_t = 0.7
+	slow_t = 0.6
 	shake(1.2)
-	player.vel = player.vel.limit_length(T.v.top_speed) + player.fwd() * 16.0
-	player.caught = maxf(0.0, player.caught - 45.0)
-	player.cool(60.0)
-	score_up(3000, "CARBURETTOR RIPPED OFF!", K.GOLD)
-	views.moment(r, 5, "CARB OFF!")
+	player.caught = maxf(0.0, player.caught - 25.0)
+	score_up(3000, words, K.GOLD)
+	views.moment(r, 5, words)
 
 func boss_beaten(r) -> void:
 	r.dead = true
@@ -372,7 +371,7 @@ func boss_beaten(r) -> void:
 	shake(1.6)
 	r.queue_free()
 	kills += 1
-	score_up(20000, "CHARLIE'S DONE FOR!", K.GOLD)
+	score_up(20000, r.title + " IS DONE FOR!", K.GOLD)
 	msg_t = 3.0
 	radio("COMMAND", "Outpost saved! Tunnel's open, Luke. Go, go, go!")
 	radio("GEMMA", "You broke my favourite, Turbo Luke. Now I'm interested.")
@@ -666,7 +665,7 @@ func bat_hit(r, power := 1.0) -> void:
 		return
 	power *= r.about.hit
 	var d := K.flat(world.between(r, player)).normalized()
-	player.hurt(T.v.swing_damage * power * pace())
+	player.hurt(T.v.swing_damage * power * pace() * level.get("soft", 1.0))
 	power = minf(power, 2.0)
 	player.vel += d * 7.0 * power
 	player.vel *= 1.0 - 0.05 * power
@@ -703,8 +702,11 @@ func _pressure(dt: float) -> void:
 			closest = minf(closest, l)
 			if l < 12.0:
 				near += 1
+	player.hurt_t -= dt
 	if player.speed() < T.v.caught_speed and near > 0 and not player.vert_air:
 		player.hurt(T.v.caught_rate * near * dt)
+	elif player.hurt_t > 0.0:
+		pass # still smarting
 	elif closest > 25.0 or player.has_raider() and near <= 1:
 		player.caught = maxf(0.0, player.caught - T.v.heal_rate * dt)
 	if player.caught >= 100.0:
@@ -763,11 +765,13 @@ func _contacts(dt: float) -> void:
 	for a in raiders:
 		if a.dead or not a.loose():
 			continue
+		if _hits_boss(a):
+			continue
 		if a.state == "tumble":
 			_bowl(a)
 			continue
 		for b in raiders:
-			if b == a or b.dead or b.area != a.area or a.pos.distance_squared_to(b.pos) > pow(a.rad + b.rad + 0.1, 2.0):
+			if b == a or b == boss or b.dead or b.area != a.area or a.pos.distance_squared_to(b.pos) > pow(a.rad + b.rad + 0.1, 2.0):
 				continue
 			var bump: float = (a.vel - b.vel).length()
 			if bump > 13.0:
@@ -783,6 +787,18 @@ func _contacts(dt: float) -> void:
 				if a.state != "held":
 					a.unbalance(bump * 2.0, a.hit_side)
 
+## Anyone Luke has thrown, or is swinging, does a boss real damage.
+func _hits_boss(a) -> bool:
+	if boss == null or boss.dead or a.by_luke <= 0.0 or a.area != boss.area or a.state == "burning":
+		return false
+	var gap: Vector3 = boss.pos - a.pos
+	if absf(gap.y) > boss.rad + 3.0 or K.flat(gap).length() > boss.rad + a.rad + (1.6 if a.state == "tumble" else 0.4):
+		return false
+	if a.state == "held" and (a.vel - boss.vel).length() < 12.0:
+		return false # only rubbing shoulders
+	boss.struck_by(a)
+	return true
+
 ## A cartwheeling bike takes the legs out from under anyone it meets.
 func _bowl(a) -> void:
 	if a.chain >= int(T.v.tumble_chain) or a.tum_age < 0.1:
@@ -791,7 +807,7 @@ func _bowl(a) -> void:
 	for b in raiders:
 		if a.bowled_n >= int(T.v.tumble_mates) + (2 if a.kind == "bertha" else 0):
 			return
-		if b == a or b.dead or b.area != a.area or b.state in ["tumble", "burning"]:
+		if b == a or b == boss or b.dead or b.area != a.area or b.state in ["tumble", "burning"]:
 			continue
 		if a.pos.distance_squared_to(b.pos) > pow(reach + a.rad + b.rad - 4.6, 2.0) or (player.has_raider() and player.hook == b):
 			continue
@@ -914,12 +930,13 @@ func _spawn(dt: float) -> void:
 			return
 		var k := Pack.new()
 		k.setup(self, at, mini(player.area, 1))
+		k.leader = boss
 		packs.append(k)
 		for i in ceili(float(want) / groups):
 			_add_raider(k, k.slot_pos(i))
 		spawn_t = 2.0
 		return
-	spawn_t = 2.2
+	spawn_t = 2.2 if boss == null else 1.4 # a boss never runs short of crew to throw at him
 	var pk = packs[0]
 	for k in packs:
 		if _count(k) < _count(pk):
@@ -987,7 +1004,7 @@ func _enter_boss() -> void:
 	var from := _far_spot()
 	if not from.is_finite():
 		return
-	boss = Boss.new()
+	boss = BOSSES[level.boss].new()
 	add_child(boss)
 	boss.setup(self, "boss")
 	boss.pos = K.flat(from)
@@ -997,7 +1014,9 @@ func _enter_boss() -> void:
 	boss.at = boss.position
 	raiders.append(boss)
 	sfx.play("gate")
-	say("CARBURETOR CHARLIE!", K.ORANGE, 2.4)
+	say(boss.title + "!", K.ORANGE, 2.4)
+	for k in packs:
+		k.leader = boss
 
 func _camera(dt: float, stopped: bool) -> void:
 	var p: Vector3 = player.pos

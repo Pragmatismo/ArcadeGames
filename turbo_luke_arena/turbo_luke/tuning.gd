@@ -6,6 +6,11 @@ extends RefCounted
 const SAVE_PATH := "user://turbo_luke_tuning_v3.txt"
 
 const GROUPS := [
+	["LUKE'S HEALTH", [
+		["heal_rate", "Healing speed", 0, 40, 0.5, 4, "Damage healed per second. 0 means it never heals during a level"],
+		["heal_wait", "Wait before healing", 0, 20, 0.5, 3, "Seconds without being hit before healing starts"],
+		["swing_damage", "Bat damage", 0, 60, 1, 15, "Luke can take 100"],
+	]],
 	["SPEED", [
 		["cruise_speed", "Cruise speed", 15, 90, 1, 44, "Speed Luke reaches by himself, without turbo"],
 		["top_speed", "Turbo top speed", 30, 150, 1, 78, "Speed with turbo held"],
@@ -98,8 +103,6 @@ const GROUPS := [
 		["pack_gap", "Formation spacing", 5, 25, 0.5, 8.5, "Metres"],
 		["swing_range", "Bat reach", 3, 20, 0.5, 8, "Metres"],
 		["swing_gap", "Time between swings", 0.2, 5, 0.1, 1.1, "Seconds"],
-		["swing_damage", "Bat damage", 0, 60, 1, 15, "Luke can take 100"],
-		["heal_rate", "Recovery", 0, 40, 1, 9, "Damage healed per second once clear of the pack"],
 		["rocket_gap", "Time between rockets", 0.5, 15, 0.1, 4.5, "Seconds"],
 		["stream_size", "Missiles in a stream", 1, 20, 1, 6, "Hornets fire this many at a time"],
 		["mine_gap", "Time between mines", 0.3, 10, 0.1, 2.2, "Seconds"],
@@ -109,12 +112,19 @@ const GROUPS := [
 		["caught_speed", "Danger speed", 0, 60, 1, 20, "Below this, nearby raiders swarm Luke"],
 		["caught_rate", "Swarm damage", 0, 100, 1, 22, "Per raider, per second. Luke can take 100"],
 	]],
-	["CHARLIE", [
-		["boss_speed", "Speed", 20, 120, 1, 63, "Goes up as he loses carburettors"],
-		["boss_charge", "Charge speed", 50, 220, 1, 122, ""],
-		["boss_heat", "How easily he heats up", 0.2, 4, 0.1, 1, "Multiplies all heat he takes"],
-		["boss_boil", "Boiling over lasts", 2, 20, 0.5, 8, "Seconds you have to rip a carburettor off"],
-		["boss_grip", "Hold before he shakes you off", 0.5, 10, 0.1, 2.6, "Seconds, when he isn't boiling"],
+	["BOSSES", [
+		["boss_damage", "Damage bosses take", 0.2, 5, 0.1, 1, "Multiplies everything that hurts them. Higher is an easier fight"],
+		["boss_strike", "Thrown raider damage", 0, 60, 1, 14, "They have 100, and never heal"],
+		["boss_crash", "Crash damage", 0, 60, 1, 12, "Spinning or charging into something solid"],
+		["boss_spin", "Spin-out damage", 0, 40, 1, 6, "Just for being hauled off line"],
+		["boss_burn", "Burn damage", 0, 30, 0.5, 4, "Per second in the jets"],
+		["boss_missile", "Returned missile damage", 0, 30, 0.5, 2, "For each small one"],
+		["boss_steady", "Hauling to spin them out", 0.3, 8, 0.1, 2, "Seconds of hard pulling. Much quicker during a charge"],
+		["boss_grip", "Hold before they shake you off", 0.5, 12, 0.1, 4, "Seconds"],
+		["boss_calm", "Rest between attacks", 0.2, 4, 0.1, 1, "Multiplies the breathers. Higher is an easier fight"],
+		["boss_speed", "Speed", 20, 120, 1, 60, "Goes up a little as the bar goes down"],
+		["boss_charge", "Charge speed", 50, 220, 1, 110, ""],
+		["throw_help", "Throw aim help", 0, 1, 0.05, 0.6, "Bends a thrown raider towards the boss. 0 is off"],
 	]],
 	["CAMERA", [
 		["cam_dist", "Distance", 4, 30, 0.5, 10.5, ""],

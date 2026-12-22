@@ -17,6 +17,7 @@ var steer := 0.0
 var grounded := true
 var heat := 0.0
 var caught := 0.0
+var hurt_t := 0.0 # counts down after a knock; healing waits for it
 var cutout := 0.0
 var turbo_on := false
 var sliding := false
@@ -381,6 +382,7 @@ func _knock(damage: float) -> void:
 
 func hurt(d: float) -> void:
 	caught = minf(100.0, caught + d)
+	hurt_t = T.v.heal_wait
 
 # ---------------------------------------------------------------- scarf
 

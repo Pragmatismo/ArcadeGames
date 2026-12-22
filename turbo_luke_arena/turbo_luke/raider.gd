@@ -280,7 +280,7 @@ func _tumble(dt: float, p) -> void:
 		by_luke = 4.0
 		chain = 0
 		st = maxf(st, 0.9) # stays in one piece on the end of the scarf: a wrecking ball
-	else:
+	elif not _seek_boss(dt):
 		vel = vel.rotated(Vector3.UP, -hit_side * 0.55 * dt) * exp(-0.2 * dt)
 	if randf() < dt * 26.0:
 		g.fx.smoke(at + Vector3.UP * 1.5, 1)
@@ -289,6 +289,30 @@ func _tumble(dt: float, p) -> void:
 	if st <= 0.0:
 		cause = cause if cause != "" else "WIPED OUT!"
 		g.wreck(self)
+
+## Something to aim at: the boss, if he's close and roughly the right way.
+func _boss_ahead(way: Vector3, far: float, wide: float) -> Vector3:
+	var b = g.boss
+	if b == null or not is_instance_valid(b) or b.dead or b == self or b.area != area:
+		return Vector3.ZERO
+	var to := K.flat(b.pos + b.vel * 0.25 - pos)
+	if to.length() > far or to.length() < 0.5 or way.angle_to(to) > deg_to_rad(wide):
+		return Vector3.ZERO
+	return to
+
+## A raider Luke has thrown curves in towards the boss, so a rough aim is good enough.
+func _seek_boss(dt: float) -> bool:
+	if by_luke <= 0.0 or chain > 0 or T.v.throw_help <= 0.0 or tum_age > 5.0 or vel.length() < 1.0:
+		return false
+	var to := _boss_ahead(vel, 95.0, 100.0)
+	if to == Vector3.ZERO:
+		return false
+	var turn: float = vel.signed_angle_to(to, Vector3.UP)
+	vel = vel.rotated(Vector3.UP, clampf(turn, -1.0, 1.0) * minf(1.0, 4.5 * T.v.throw_help * dt))
+	if vel.length() < 62.0:
+		vel += vel.normalized() * 40.0 * T.v.throw_help * dt
+	st = maxf(st, 0.4) # stays in one piece long enough to get there
+	return true
 
 func unbalance(amount: float, side: float) -> void:
 	if state in ["burning", "tumble"] or dead:
@@ -500,6 +524,9 @@ func released(side: float) -> void:
 	if not state in ["held", "tumble"]:
 		return
 	var out: Vector3 = (g.player.right() * side + g.player.fwd() * 0.3).normalized()
+	var to := _boss_ahead(out, 110.0, 120.0)
+	if to != Vector3.ZERO:
+		out = out.lerp(to.normalized(), T.v.throw_help).normalized()
 	hit_side = side
 	by_luke = 4.0
 	g.sfx.play("sling")

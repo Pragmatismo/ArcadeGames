@@ -12,6 +12,7 @@ var yaw := 0.0
 var area := 0
 var vy := 0.0
 var grounded := true
+var leader = null # a boss to ride round, instead of flying free
 
 func setup(game, at: Vector3, a: int) -> void:
 	g = game
@@ -20,8 +21,15 @@ func setup(game, at: Vector3, a: int) -> void:
 	yaw = K.yaw_of(g.player.pos - pos)
 	vel = K.fwd(yaw) * T.v.raider_speed
 
+func led() -> bool:
+	return leader != null and is_instance_valid(leader) and not leader.dead
+
 ## Slot 0 leads, then pairs fan out behind like a flight of geese.
 func slot_pos(i: int) -> Vector3:
+	if led():
+		# a loose escort down both sides of the boss, so there's always someone on the edge to grab
+		var a := deg_to_rad([68.0, -68.0, 118.0, -118.0, 168.0, -168.0][i % 6])
+		return pos + (K.fwd(yaw) * cos(a) + K.right(yaw) * sin(a)) * (leader.rad + T.v.pack_gap * (1.2 + 0.8 * (i / 6)))
 	var row := (i + 1) / 2
 	var side := 0.0 if i == 0 else (1.0 if i % 2 else -1.0)
 	var gap: float = T.v.pack_gap
@@ -35,6 +43,13 @@ func slot_pos(i: int) -> Vector3:
 	return pos + K.right(yaw) * across - K.fwd(yaw) * row * gap * 0.75
 
 func tick(dt: float) -> void:
+	if led():
+		pos = K.flat(leader.pos)
+		area = 0
+		vel = leader.vel.limit_length(T.v.raider_speed * 1.15)
+		if leader.vel.length() > 5.0:
+			yaw = lerp_angle(yaw, K.yaw_of(leader.vel), 1.0 - exp(-2.5 * dt))
+		return
 	var p = g.player
 	var far := K.flat(p.pos - pos).length()
 	# aim ahead of Luke, like leading a target

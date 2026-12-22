@@ -31,7 +31,6 @@ Luke isn't stronger than the pack, he outclasses it. In range of the bats he las
 - Momentum: engines only add speed. Luke keeps what he has until he hits, grinds or climbs something. It should feel like dogfighting: turning circles and angles of attack.
 - Turbo makes heat. Heat lengthens the scarf, and hot jets leave a trail of fire with a flamethrower straight behind.
 - Burning raiders, slingshots, parries, deflections, crystals and vert air all cool the engine. At 100 heat it cuts out.
-- Bats, rockets and crashes fill the danger bar. It drains once Luke is clear of the pack, or has one raider on its own.
 
 ## Raiders
 - They ride in a goose-flight formation behind an invisible leader with a wide turning circle.
@@ -63,11 +62,29 @@ All in `levels.gd`: shape, colours, clutter, who turns up, what's said over the 
 
 After Charlie it goes round again, faster and with bigger packs. Dying carries on from the same level with the score back at zero.
 
-## Carburetor Charlie
-- Can't be tipped. Everything adds heat instead: burning him, whipping his missiles back, bowling his crew into him, and tricking him into charging a tower or the edge ramp.
-- A red line on the ground shows where he is about to charge. His side pipes belch fire if you sit beside him too long.
-- At full heat he boils over for a few seconds. Hook him and haul to rip a carburettor off. Three and he's finished.
-- He gets faster and fires longer streams with each one he loses. Sliders are under CHARLIE.
+## Bosses
+One health bar in three parts. It only ever goes down. Every boss follows the same rules (`boss.gd`):
+
+| What hurts them | Out of 100 |
+|---|---|
+| Throwing one of their own crew at them, or swinging him into them | 15 |
+| Crashing while spinning or charging: towers, rocks, the edge ramp | 13, or 5 for a fuel drum |
+| Being hauled on with the scarf until they spin out | 6, and then they often crash too |
+| Fire: jets or the flame trail | about 4 a second |
+| Missiles whipped back | 2 each |
+
+- The crew rides around the boss and is replaced quickly, because they're the ammunition. A thrown raider bends towards the boss, so a rough aim is enough.
+- Every third of the bar breaks something off and makes the boss faster and meaner.
+- All of it is in F2 under BOSSES. `Damage bosses take` and `Rest between attacks` are the quickest ways to make the fight easier or harder.
+- To add a boss, write a script that extends `boss.gd` with a model and some moves, add it to `BOSSES` in `main.gd` and name it in a level.
+
+**Carburetor Charlie** (`charlie.gd`)
+- A red line on the ground shows where he is about to charge. Get a tower or the edge ramp in the way.
+- Short streams of missiles, longer each time he loses a carburettor.
+- After the first carburettor goes, his side pipes belch fire if you sit beside him.
+
+## Luke's health
+Bats, rockets and crashes fill the danger bar. It heals slowly, and only after three seconds without a knock. Both numbers are at the top of F2.
 
 ## Decided
 - Set in Luke's golden era, before he is knighted: goggles, scarf, chequers, jetbike.
@@ -94,7 +111,7 @@ Gasoline Gemma as a boss, outposts, intro scene, leaderboard with initials, real
 1. Is the crash cam slow and wide enough now?
 2. Do the bowls and half-pipes keep the speed up, or get in the way?
 3. Does each new kind of raider change how you play?
-4. Charlie: is it clear what to do, and is he the right length and difficulty?
+4. Charlie: is he about right now? Is throwing his crew at him fun?
 5. Do the levels ramp up too fast, or not enough? See `Speed-up per level`.
 
 ## Files
@@ -103,7 +120,7 @@ Gasoline Gemma as a boss, outposts, intro scene, leaderboard with initials, real
 | `tuning.gd` | Every slider and its default. Add a line, get a slider |
 | `player.gd` | Handling, heat and scarf moves |
 | `raider.gd`, `pack.gd`, `rocket.gd` | Raiders, their formation, rockets |
-| `boss.gd` | Carburetor Charlie |
+| `boss.gd`, `charlie.gd` | What all bosses share, and Carburetor Charlie |
 | `flames.gd` | Fire trail |
 | `levels.gd` | Every level's layout, colours and line-up |
 | `terrain.gd` | Shape of the ground: ditches, banks, bowls, half-pipes |

@@ -92,15 +92,15 @@ func _draw() -> void:
 		goal = "GET TO THE TUNNEL!  %d m" % int(K.flat(g.world.GATE - p.pos).length())
 	elif g.phase == "dash":
 		goal = "ESCAPE!"
-	elif g.level.get("boss", false):
-		goal = "BEAT CHARLIE"
+	elif g.level.has("boss"):
+		goal = "THROW HIS CREW AT HIM" if g.boss else "HERE HE COMES"
 	text(goal, Vector2(50, 122), 34, CREAM)
 	text("%07d" % g.score, Vector2(w - 50, 76), 52, CREAM, 2)
 	text("BEST %07d" % maxi(g.best, g.score), Vector2(w - 50, 118), 26, K.TEAL, 2)
 	if g.combo > 1:
 		text("COMBO x%d" % g.combo, Vector2(w - 50, 170), 44, K.PINK, 2)
 	# message
-	if g.msg_t > 0.0 and g.card_t < 1.2:
+	if g.msg_t > 0.0 and g.card_t < 0.2:
 		text(g.msg, Vector2(w * 0.5, h * 0.235), 62, Color(g.msg_col, minf(1.0, g.msg_t * 4.0)), 1)
 	# tug of war
 	if p.has_raider():
@@ -108,14 +108,17 @@ func _draw() -> void:
 		var at2: Vector3 = o.global_position + o.global_basis.y * (11.0 if o == g.boss else 5.6 * o.about.scale)
 		if not g.cam.is_position_behind(at2):
 			var s2: Vector2 = g.cam.unproject_position(at2) * (size / g.get_viewport().get_visible_rect().size)
-			bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
 			var big: bool = o == g.boss
-			bar(s2 + Vector2(-74, 24), 140, 9, clampf(o.rip / 100.0 if big else o.balance / 100.0, 0, 1), K.TEAL)
+			if not big: # a boss has the long bar at the top of the screen
+				bar(s2 + Vector2(-70, 0), 140, 13, clampf(maxf(o.heat, o.damage) / 100.0, 0, 1), K.ORANGE)
+			bar(s2 + Vector2(-74, 24), 140, 9, clampf((o.steady if big else o.balance) / 100.0, 0, 1), K.TEAL)
 			var tip := "HAUL!"
 			if big:
-				tip = "HAUL IT OFF!" if o.mode == "boil" else "BURN HIM BEFORE HE SHAKES YOU OFF"
+				tip = "PULL AWAY! SPIN HIM OUT"
+			elif g.boss != null and o.state != "tumble" and o.balance >= 75.0:
+				tip = "THROW HIM AT %s!" % g.boss.title.split(" ")[-1]
 			elif o.state == "tumble":
-				tip = "SWING IT! LET GO TO BOWL"
+				tip = "SWING IT! LET GO TO BOWL" if g.boss == null else "LET GO! HIT %s" % g.boss.title.split(" ")[-1]
 			elif p.hot() and K.flat(o.pos - p.pos).length() < T.v.burn_range + 2.0:
 				tip = "BURN: HOLD W"
 			elif o.balance < 75.0:
@@ -143,8 +146,8 @@ func _draw() -> void:
 	# caught
 	if p.caught > 1.0:
 		var c2 := K.PINK if fmod(g.time, 0.3) < 0.2 or p.caught < 55.0 else Color.WHITE
-		text("DANGER", Vector2(w * 0.5 - 200, 58), 28, c2)
-		bar(Vector2(w * 0.5 - 200, 68), 400, 24, p.caught / 100.0, c2)
+		text("DANGER", Vector2(w * 0.5 - 200, 36), 26, c2)
+		bar(Vector2(w * 0.5 - 60, 18), 260, 20, p.caught / 100.0, c2)
 	_radar(Vector2(w - 170, h - 170), 125.0)
 	if not g.menu.visible:
 		text("F2  TUNING", Vector2(50, h - 44), 24, CREAM, 0, plain)
@@ -236,21 +239,25 @@ func _title(w: float, h: float) -> void:
 	if fmod(g.time, 1.0) < 0.65:
 		text("PRESS SPACE TO RIDE", Vector2(w * 0.5, h * 0.93), 54, CREAM, 1)
 
+## One long bar in three parts. It only ever goes down.
 func _boss_bar(w: float) -> void:
 	var b = g.boss
 	if b == null or not is_instance_valid(b):
 		return
-	var x := w * 0.5 - 320.0
-	var hot: float = b.heat / 100.0
-	var boil: bool = b.mode == "boil"
-	text(b.NAME, Vector2(w * 0.5, 146), 36, K.GOLD, 1)
-	bar(Vector2(x, 158), 520, 26, hot, (K.TEAL if fmod(g.time, 0.2) < 0.1 else Color.WHITE) if boil else Color("ffc93c").lerp(Color("ff2a2a"), hot))
-	for i in 3:
-		var c := Vector2(x + 570 + i * 44, 171)
-		draw_circle(c, 19, INK)
-		draw_circle(c, 15, K.GOLD if i < b.carbs else Color("3a2352"))
-		if i < b.carbs:
-			draw_circle(c, 6, INK)
+	var wide := 820.0
+	var x := (w - wide) * 0.5
+	var y := 118.0
+	text(b.title, Vector2(w * 0.5, y - 12), 40, K.GOLD, 1)
+	# what the last hit took shows white for a moment, then drains away
+	bar(Vector2(x, y), wide, 34, b.hp_ghost / 100.0, CREAM)
+	var full: float = b.hp / 100.0
+	var c := Color("ff2a2a").lerp(K.GOLD, full).lerp(Color.WHITE, b.hit_flash * 0.7)
+	var sl := 34.0 * 0.4
+	if full > 0.004:
+		draw_colored_polygon(PackedVector2Array([Vector2(x + sl, y), Vector2(x + wide * full + sl, y), Vector2(x + wide * full, y + 34), Vector2(x, y + 34)]), c)
+	for i in [1, 2]:
+		var m = x + wide * i / 3.0
+		draw_line(Vector2(m + sl, y - 4), Vector2(m, y + 38), INK, 9)
 
 ## Voices over the radio, with a little portrait of whoever's talking.
 func _radio(w: float) -> void:
@@ -303,8 +310,8 @@ func _card(w: float, h: float) -> void:
 	text("ZONE %d" % g.zone, Vector2(w * 0.5 - push, h * 0.29 - 26), 58, Color(K.GOLD, a), 1)
 	text(g.level.name, Vector2(w * 0.5 + push, h * 0.29 + 104), 112, Color(CREAM, a), 1)
 	var line: String = g.Levels.INTRO.get(g.level["new"], "")
-	if g.level.get("boss", false):
-		line = "ONE MONSTER.  THREE CARBURETTORS."
+	if g.level.has("boss"):
+		line = "TOO HEAVY TO TIP.  THROW HIS CREW AT HIM"
 	elif line == "":
 		line = "WRECK %d RAIDERS" % g.need
 	text(line, Vector2(w * 0.5 - push, h * 0.29 + 164), 38, Color(K.TEAL, a), 1)

@@ -4,6 +4,7 @@ extends RefCounted
 ##
 ## bowl: r floor radius, v wall height, skirt length of the outer slope, mouths gaps in the wall (degrees)
 ## half: a half-pipe. r half the floor width, half its half length, turn its direction (degrees)
+## boss: which boss waits here. soft: scales the damage his crew do.
 ## wave: rollers you can pump over. box: a flat-topped jump.
 
 const LEVELS := [
@@ -60,9 +61,9 @@ const LEVELS := [
 		"sky": ["ff3d3d", "6a1f9e", "0a0a2e"], "ground": ["0f0a24", "33205c"], "grid": "ff4d5e", "zig": "ffc93c", "wall": ["1a1147", "6a3dd9"],
 	},
 	{
-		"name": "CHARLIE'S PIT", "kills": 0, "size": 5, "boss": true,
-		"radio": [["CHARLIE", "Name's Carburetor Charlie. Three carbs, no brakes, and I never lose."], ["COMMAND", "Make him boil over, then rip those carburettors off!"]],
-		"foes": {"bruiser": 3, "skimmer": 2}, "new": "",
+		"name": "CHARLIE'S PIT", "kills": 0, "size": 5, "boss": "charlie", "soft": 0.7,
+		"radio": [["CHARLIE", "Name's Carburetor Charlie. Three carbs, no brakes, and I never lose."], ["COMMAND", "He's too heavy to tip, Luke. Throw his own crew at him!"]],
+		"foes": {"bruiser": 4, "skimmer": 1}, "new": "",
 		"ditch": false, "river": false, "berms": 7,
 		"parks": [{"kind": "bowl", "at": [0, 0], "r": 105, "v": 20, "skirt": 52, "mouths": [0, 90, 180, 270]}],
 		"waves": [], "boxes": [{"at": [235, 235], "top": 11, "side": 19, "h": 7}, {"at": [-235, 235], "top": 11, "side": 19, "h": 7}, {"at": [235, -235], "top": 11, "side": 19, "h": 7}, {"at": [-235, -235], "top": 11, "side": 19, "h": 7}],
