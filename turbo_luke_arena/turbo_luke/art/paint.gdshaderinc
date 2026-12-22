@@ -84,7 +84,7 @@ void fragment() {
 		vec3 hot = mix(vec3(0.75, 0.04, 0.02), vec3(1.0, 0.42, 0.06), smoothstep(0.15, 0.5, k));
 		hot = mix(hot, vec3(1.0, 0.88, 0.45), smoothstep(0.45, 0.85, k));
 		hot = mix(hot, vec3(1.0), smoothstep(0.85, 1.1, k));
-		c = mix(c, hot, smoothstep(0.02, 0.45, k));
+		c = mix(c, hot * (0.70 + 0.38 * clamp(dot(n, v), 0.0, 1.0)), smoothstep(0.02, 0.45, k) * 0.92);
 	} else {
 #ifndef MANY
 		c = mix(mix(c, alb * 1.25 + 0.05, e - 2.0), flash_c.rgb * 1.3, own.y);
