@@ -50,7 +50,7 @@ Open `turbo_luke_arena/project.godot` in each. Settings are shared between them.
 - Ground and sky stay dark or soft where the action is, so bright always means "look here".
 - Each level has one palette (`levels.gd`): sky, sun, clouds, ground, grid, zigzag and wall. Change it there and everything follows.
 
-**Kept light on purpose.** No real-time lights, shadows or glow pass: the light is painted into the models and shaders. Scenery is drawn in batches, and effects are done by the graphics card. It asks for less than half as many draw calls as the old look, with a third as many nodes. If a slow machine ever struggles, thin out `mist` and `halos` first (`fx.gd`, `glints.gd`).
+**Kept light on purpose.** No real-time lights, shadows or glow pass: the light is painted into the models and shaders. Scenery is drawn in batches, and effects are done by the graphics card. It asks for about half as many draw calls as the old look, with a third as many nodes. If a machine still struggles, the PICTURE group at the bottom of F2 has edge smoothing, resolution and smoke. `Show FPS` is up at the top.
 
 ## The opening
 14.3 seconds, any key skips it, and it plays again if the title is left alone for 45 seconds. F2 has a button for it too.

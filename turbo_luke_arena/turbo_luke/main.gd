@@ -365,6 +365,8 @@ func _process(dt: float) -> void:
 	var screen := get_viewport()
 	if not is_equal_approx(screen.scaling_3d_scale, T.v.sharp):
 		screen.scaling_3d_scale = T.v.sharp
+	if screen.msaa_3d != int(T.v.edges):
+		screen.msaa_3d = int(T.v.edges) as Viewport.MSAA
 	var stopped := halted()
 	_mouse_aim()
 	sfx.hum(player.speed(), player.turbo_on, state == "play" and player.cutout <= 0.0 and not stopped, player.strain if player.has_raider() else 0.0)

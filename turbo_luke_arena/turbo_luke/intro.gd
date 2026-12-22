@@ -428,23 +428,8 @@ func hud_plate(p: Vector2, w: float, h: float, tint: Color) -> void:
 ## to bottom, with the other side darkened for the words. left: which side of the line they're on.
 ## Both were painted looking outwards, so they're flipped here to face each other across the cut.
 func _panel(tex: Texture2D, r: Rect2, top: float, bottom: float, left: bool, w: float, h: float) -> void:
-	var line := func(y: float) -> float: return lerpf(top, bottom, y / h)
 	if tex:
-		var asp := Vector2(1.0 / r.size.x, 1.0 / r.size.y)
-		for pass_ in 2: # first a hard neon shadow, slipped out to one side
-			var q := Rect2(r.position + (Vector2(-24 if left else 26, 14) if pass_ == 0 else Vector2.ZERO), r.size)
-			var a := q.position
-			var b := q.end
-			var pts: PackedVector2Array
-			if left:
-				pts = [a, Vector2(line.call(a.y), a.y), Vector2(line.call(b.y), b.y), Vector2(a.x, b.y)]
-			else:
-				pts = [Vector2(line.call(a.y), a.y), Vector2(b.x, a.y), b, Vector2(line.call(b.y), b.y)]
-			var uv := PackedVector2Array()
-			for p in pts:
-				uv.append(Vector2(1.0, 0.0) + (p - a) * asp * Vector2(-1.0, 1.0))
-			var c := Color.WHITE if pass_ else Color(0.08, 0.02, 0.22, 0.55)
-			draw_polygon(pts, PackedColorArray([c, c, c, c]), uv, tex)
+		g.hud.slice(self, tex, r, top, bottom, left, true, h)
 	var side := w if left else 0.0
 	draw_colored_polygon(PackedVector2Array([Vector2(top, 0), Vector2(side, 0), Vector2(side, h), Vector2(bottom, h)]), Color(INK, 0.50))
 	for i in 2:

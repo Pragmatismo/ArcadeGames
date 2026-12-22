@@ -141,6 +141,7 @@ const GROUPS := [
 	]],
 	["PICTURE: TURN THESE DOWN IF IT STUTTERS", [
 		["sharp", "Resolution", 0.4, 1, 0.05, 1, "1 is full. Only the 3D picture gets softer; the lettering stays crisp"],
+		["edges", "Edge smoothing", 0, 2, 1, 2, "2 is smoothest, 0 is off. The one to try first on a small graphics card"],
 		["smoke", "Smoke and fire", 0.2, 1, 0.1, 1, "How much of it there is"],
 	]],
 ]

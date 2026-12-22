@@ -480,22 +480,38 @@ func _radio(w: float) -> void:
 	plate(Vector2(x + 86, y + 14), 530, 128, tint, tint, 0.86)
 	portrait(spoke, lips(spoke, slide >= 1.0 and g.radio_t > 0.5, g.time), Vector2(x, y), 152, tint)
 	text(NAMES.get(spoke, spoke), Vector2(x + 192, y + 48), 38, tint, 0, SCRIPT)
-	draw_multiline_string(SMALL, Vector2(x + 184, y + 80), said, HORIZONTAL_ALIGNMENT_LEFT, 414, 25, 3, CREAM)
+	draw_multiline_string(SMALL, Vector2(x + 184, y + 83), said, HORIZONTAL_ALIGNMENT_LEFT, 414, 25, 3, CREAM)
 
 func _villain() -> String:
 	return "CHARLIE" if g.level.has("boss") else "GEMMA"
 
-## Somebody big, sliding in from the right. in_: 0 off the screen, 1 in place
-func _star(who: String, frame: String, middle: float, tall: float, in_: float, w: float, h: float) -> void:
+## A big picture with its hard shadow, cut off along a line running from top (at the top of the screen) to bottom.
+## left: keep what's left of the line. turn: mirror it. on: whoever is drawing.
+func slice(on: CanvasItem, tex: Texture2D, r: Rect2, top: float, bottom: float, left: bool, turn: bool, h: float) -> void:
+	for i in 2:
+		var a := r.position + Vector2(-24 if left else 26, 13) * (1 - i)
+		var b := a + r.size
+		var x0 := lerpf(top, bottom, a.y / h)
+		var x1 := lerpf(top, bottom, b.y / h)
+		var pts := PackedVector2Array([a, Vector2(minf(x0, b.x), a.y), Vector2(minf(x1, b.x), b.y), Vector2(a.x, b.y)] if left
+				else [Vector2(maxf(x0, a.x), a.y), Vector2(b.x, a.y), b, Vector2(maxf(x1, a.x), b.y)])
+		if absf(pts[0].x - pts[1].x) < 2.0 or absf(pts[2].x - pts[3].x) < 2.0 or (pts[1].x < pts[0].x) or (pts[2].x < pts[3].x):
+			continue # nothing left of it
+		var uv := PackedVector2Array()
+		for p in pts:
+			var q := (p - a) / r.size
+			uv.append(Vector2(1.0 - q.x, q.y) if turn else q)
+		var c := Color.WHITE if i else Color(0.08, 0.02, 0.22, 0.58)
+		on.draw_polygon(pts, PackedColorArray([c, c, c, c]), uv, tex)
+
+## Somebody big, sliding in from the right. in_: 0 off the screen, 1 in place. They stay right of the line.
+func _star(who: String, frame: String, middle: float, tall: float, in_: float, w: float, h: float, top := -9999.0, bottom := -9999.0) -> void:
 	var tex := face(who, frame)
 	if tex == null or in_ <= 0.0:
 		return
 	var wd := tall * tex.get_width() / tex.get_height()
 	var x := middle - wd * 0.5 + (1.0 - in_) * (w - middle + wd * 0.5)
-	var turn := who == "CHARLIE" # painted facing the other way
-	for i in 2: # a hard shadow, then the picture
-		var o := Vector2(26, 12) * (1 - i)
-		draw_texture_rect(tex, Rect2(x + o.x, h - tall + o.y, -wd if turn else wd, tall), false, Color.WHITE if i else Color(0.10, 0.02, 0.22, 0.6))
+	slice(self, tex, Rect2(x, h - tall, wd, tall), top, bottom, false, who == "CHARLIE", h) # he was painted facing the other way
 
 func _wiped_out(w: float, h: float) -> void:
 	var who := _villain()
@@ -508,7 +524,7 @@ func _wiped_out(w: float, h: float) -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(x + 196, 0), Vector2(x + 222, 0), Vector2(x - 98, h), Vector2(x - 124, h)]), tint)
 	draw_colored_polygon(PackedVector2Array([Vector2(x + 160, 0), Vector2(x + 172, 0), Vector2(x - 148, h), Vector2(x - 160, h)]), K.TEAL)
 	var talk := gone > 1.0 and gone < 2.9
-	_star(who, lips(who, talk, g.time), w * 0.805, h * 0.92, e, w, h)
+	_star(who, lips(who, talk, g.time), w * (0.78 if who == "CHARLIE" else 0.805), h * 0.92, e, w, h, x + 222, x - 98)
 	if gloat != "" and gone > 0.95:
 		var u := clampf((gone - 0.95) / 0.15, 0.0, 1.0)
 		plate(Vector2(w - 700 + 60 * (1.0 - u), h - 152), 640, 100, tint, K.TEAL, 0.9 * u)
