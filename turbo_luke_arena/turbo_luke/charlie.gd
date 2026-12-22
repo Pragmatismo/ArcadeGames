@@ -14,6 +14,7 @@ const CARB_Y := 4.3
 func setup(game, _k: String) -> void:
 	g = game
 	kind = "boss"
+	casting = "charlie"
 	title = "CARBURETOR CHARLIE"
 	about = {"scale": 1.0, "tough": 1.0, "weight": 7.0, "fast": 1.05, "agile": 0.75, "hit": 2.0, "reach": 1.6, "gap": 1.4, "score": 0, "hull": "c22a12", "lamp": "ffc93c"}
 	rad = 5.2
@@ -163,6 +164,22 @@ func _pose(dt: float) -> void:
 		fl.set_instance_shader_parameter("reach", randf_range(8.0, 10.5) if mode == "belch" else randf_range(1.0, 2.4))
 	for i in parts:
 		tops[i].rotation.z = 0.1 * sin(g.time * 30.0 + i) * worn
+
+func wear() -> float:
+	return hp + (1000.0 if mode == "belch" else 0.0)
+
+func as_was(worn: float, dt: float) -> void:
+	mode = "belch" if worn >= 1000.0 else "chase"
+	hp = fmod(worn, 1000.0)
+	rolled = fmod(rolled + vel.length() * dt, 6000.0)
+	for b in bits:
+		b.set_instance_shader_parameter("heat", (1.0 - hp / 100.0) * 0.55)
+	bits[0].set_instance_shader_parameter("wheels", Vector4(rolled, axle.x, axle.y, 0))
+	for i in 3:
+		tops[i].visible = hp > 100.0 / 3.0 * i + 0.001
+	for fl in fires:
+		fl.visible = mode == "belch"
+		fl.set_instance_shader_parameter("reach", randf_range(8.0, 10.5))
 
 func glow(gl) -> void:
 	gl.shade(self, 6.6, 11.5)

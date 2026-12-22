@@ -38,6 +38,8 @@ func drop(p: Vector3, area: int, yaw: float) -> void:
 	if list.size() >= MAX:
 		list.pop_front()
 	list.append({"p": p, "area": area, "t": T.v.flame_time})
+	if g.flames == self:
+		g.deck.log_it("flame", [p, area, yaw])
 	var x: Transform3D = g.world.place(p, area, yaw)
 	var seed_ := randf()
 	for j in TONGUES:

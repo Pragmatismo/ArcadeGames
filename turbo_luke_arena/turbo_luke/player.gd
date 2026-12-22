@@ -355,6 +355,8 @@ func _knock(damage: float) -> void:
 	hurt(damage)
 
 func hurt(d: float) -> void:
+	if d > 1.0:
+		g.deck.log_it("hurt", [d])
 	caught = minf(100.0, caught + d)
 	hurt_t = T.v.heal_wait
 

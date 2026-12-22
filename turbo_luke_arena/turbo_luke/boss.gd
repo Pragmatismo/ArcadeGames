@@ -10,6 +10,7 @@ var title := "BOSS"
 var hp := 100.0
 var hp_ghost := 100.0 # trails behind hp, so every hit leaves a bright gap on the bar
 var hit_flash := 0.0
+var casting := "" # which entry in main.gd's BOSSES this is
 var parts := 3 # bits that fall off: one for each third of the bar
 var mode := "chase" # the boss's own moves, plus: stunned, spin, dying
 var mt := 0.0 # time left in this mode

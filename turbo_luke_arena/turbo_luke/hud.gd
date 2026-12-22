@@ -380,7 +380,7 @@ func _luke(p, h: float) -> void:
 	slab(Vector2(176, y + 62), 250 * left / 100.0, 28, c)
 	slab(Vector2(179, y + 62), 250 * left / 100.0, 10, Color(1, 1, 1, 0.25))
 	if not g.menu.visible:
-		var hint := "F2 Tuning     F3 Controls: %s     F4 View: %s" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
+		var hint := "V Replay     B Mark this moment     F2 Tuning     F3 Controls: %s     F4 View: %s" % [C.NAMES[C.mode()], g.views.NAMES[T.opts.view]]
 		draw_string_outline(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 4, Color(INK, 0.7))
 		draw_string(plain, Vector2(40, h - 20), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(CREAM, 0.75))
 
@@ -539,6 +539,8 @@ func _wiped_out(w: float, h: float) -> void:
 	text("CARRY ON FROM HERE", Vector2(c - 246, h * 0.62 + 13), 36, K.TEAL)
 	cap("R", Vector2(c + 190, h * 0.62), 32)
 	text("START OVER", Vector2(c + 228, h * 0.62 + 13), 36, CREAM)
+	cap("V", Vector2(c - 330, h * 0.70), 28)
+	text("SEE HOW IT HAPPENED", Vector2(c - 246, h * 0.70 + 12), 32, K.GOLD)
 
 func _card(w: float, h: float) -> void:
 	if g.card_t <= 0.0:

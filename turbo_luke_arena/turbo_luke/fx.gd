@@ -13,6 +13,7 @@ var look # look.gd
 var world_of # whoever knows how high the ground is
 var layer := 8 # live action. The replay's copy uses layer 5
 var tape = null # when set, every effect is noted down here so it can be played back
+var also = null # the same, for the long replay
 var now := 0.0
 var clock := 0.0
 var silent := false
@@ -70,8 +71,9 @@ func _chunk(p: Vector3, v: Vector3, size: float, life: float, c: Color, glass: f
 	hi = (hi + 1) % HARD
 
 func _note(what: String, args: Array) -> void:
-	if tape != null:
-		tape.append({"t": now, "what": what, "args": args})
+	for list in [tape, also]:
+		if list != null:
+			list.append({"t": now, "what": what, "args": args})
 
 func _rand() -> Vector3:
 	return Vector3(randf_range(-1, 1), randf_range(-0.2, 1), randf_range(-1, 1)).normalized()
@@ -128,8 +130,9 @@ func twinkle(p: Vector3, n: int, c: Color, v := Vector3.ZERO) -> void:
 
 func explode(p: Vector3, size := 1.0) -> void:
 	_note("explode", [p, size])
-	var keep = tape
+	var keep := [tape, also]
 	tape = null
+	also = null
 	var r := _rise(p)
 	_put(GROUND, p + Vector3.DOWN * (r - 0.2), Vector3.ZERO, 15.0 * size, 0.55, Color(1.0, 0.42, 0.10, 0.85))
 	_put(RING, p + Vector3.DOWN * (r - 0.5), Vector3.ZERO, 5.0 * size, 0.34, Color(1.0, 0.80, 0.45, 0.8), 1.6)
@@ -140,12 +143,18 @@ func explode(p: Vector3, size := 1.0) -> void:
 	_put(FLASH, p, Vector3.ZERO, 7.5 * size, 0.15, Color(1.0, 0.82, 0.5, 1.0))
 	burst(p, int(16 * size), K.GOLD, 36 * size)
 	debris(p, int(12 * size), K.ORANGE)
-	tape = keep
+	tape = keep[0]
+	also = keep[1]
 	if silent:
 		return
 	get_parent().sfx.play("boom")
 	var d: float = p.distance_to(get_parent().player.spot())
 	get_parent().shake(clampf(1.3 - d / 60.0, 0.0, 1.0) * size)
+
+func clear() -> void:
+	for mm in [soft, hard]:
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3(-99, 0, 0)), Vector3.ZERO))
 
 func tick(dt: float) -> void:
 	clock += dt

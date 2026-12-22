@@ -23,6 +23,7 @@ const Menu = preload("menu.gd")
 const Controls = preload("controls.gd")
 const Views = preload("views.gd")
 const Intro = preload("intro.gd")
+const Replay = preload("replay.gd")
 const BEST_PATH := "user://turbo_luke_best.txt"
 
 var world: Node3D
@@ -33,6 +34,7 @@ var hud: Control
 var menu: Control
 var views: Control
 var intro: Control
+var deck: Control # the replay
 var cam := Camera3D.new()
 var raiders: Array = []
 var rockets: Array = []
@@ -133,6 +135,9 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.g = self
 	layer.add_child(menu)
+	deck = Replay.new()
+	deck.g = self
+	layer.add_child(deck)
 	if FileAccess.file_exists(BEST_PATH):
 		best = int(FileAccess.get_file_as_string(BEST_PATH))
 	new_game()
@@ -155,6 +160,8 @@ func _actions() -> void:
 		"tl_pause": [[KEY_ESCAPE], [JOY_BUTTON_START], []],
 		"tl_menu": [[KEY_F2], [], []],
 		"tl_mute": [[KEY_M], [], []],
+		"tl_replay": [[KEY_V], [], []],
+		"tl_mark": [[KEY_B], [], []],
 	}
 	var clicks := {"tl_click_l": [MOUSE_BUTTON_LEFT, JOY_BUTTON_RIGHT_SHOULDER], "tl_click_r": [MOUSE_BUTTON_RIGHT, JOY_BUTTON_LEFT_SHOULDER]}
 	for a in clicks:
@@ -252,6 +259,7 @@ func _load_zone(sp: float) -> void:
 	pile = 0
 	cam_up = Basis.IDENTITY
 	world = World.new()
+	world.deck = deck
 	add_child(world)
 	_finish_job()
 	var fits: bool = next_ter != null and next_ter.zone == zone and next_ter.size == T.v.arena_size and next_ter.depth == T.v.ditch_depth
@@ -269,6 +277,12 @@ func _load_zone(sp: float) -> void:
 	flash = 1.0
 	spawn_t = 2.0
 	msg_t = 0.0
+	deck.fresh()
+
+## Somewhere for the replay to show a tape from another level.
+func peaceful_visit(z: int) -> void:
+	new_game(z)
+	card_t = 0.0
 
 ## How many wrecks it takes to open the tunnel here.
 func target() -> int:
@@ -343,6 +357,17 @@ func score_up(n: int, label := "", c := Color.WHITE) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(dt: float) -> void:
+	if deck.on:
+		deck.run(minf(dt, 0.1)) # the game waits
+		return
+	if Engine.get_process_frames() - deck.shut_at < 2:
+		return
+	if Input.is_action_just_pressed("tl_replay"):
+		deck.toggle()
+		if deck.on:
+			return
+	if Input.is_action_just_pressed("tl_mark") and state == "play":
+		deck.bookmark()
 	if Input.is_action_just_pressed("tl_menu"):
 		menu.toggle()
 	if Input.is_action_just_pressed("tl_pause") and state == "play":
@@ -375,6 +400,7 @@ func _process(dt: float) -> void:
 	intro.tick(dt)
 	_camera(dt, stopped)
 	views.record()
+	deck.record()
 	hud.queue_redraw()
 
 func halted() -> bool:
@@ -811,6 +837,7 @@ func wreck(r, label := "") -> void:
 		if pile > 1 and pile_t > 0.0:
 			label = "%d BIKE PILE-UP!" % pile
 	score_up(r.about.score, label + ("  x%d" % combo if combo > 1 else ""), K.GOLD)
+	deck.log_it("wreck", [r.spot(), label, r.kind, r.by_luke > 0.0])
 	fx.explode(r.spot() + Vector3.UP * 1.5, 1.7 * r.about.scale)
 	shake(0.3)
 	slow_t = 0.09

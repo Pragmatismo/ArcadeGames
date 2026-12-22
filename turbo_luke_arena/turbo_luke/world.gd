@@ -40,6 +40,9 @@ var bricks: Array[Dictionary] = [] # breakable wall sections and scrap towers
 var door: Node3D
 var beacon: MeshInstance3D
 var rng := RandomNumberGenerator.new()
+var things: Array = [] # everything that can be smashed or picked up, numbered for the replay
+var deck = null # replay.gd, which notes what comes and goes
+var mine_n := 100000
 var heaps := {} # name -> batch.gd: every copy of each model, drawn together
 
 func arena_r(a: float) -> float:
@@ -68,6 +71,10 @@ func build(zone: int, terrain, looks) -> void:
 	_fill_dash()
 	for k in heaps:
 		heaps[k].done()
+	for list in [bars, drums, gems, bricks]:
+		for o in list:
+			o["id"] = things.size()
+			things.append(o)
 	for list in [rocks, posts, drums, bars, ramps, bricks]:
 		for o in list:
 			var c := _cell(o.p)
@@ -333,6 +340,8 @@ func collide(p: Vector3, rad: float, skip = null, area := ARENA) -> Dictionary:
 
 func break_obj(o: Dictionary) -> void:
 	o.dead = true
+	if deck and o.has("id"):
+		deck.log_it("break", [o.id])
 	if is_instance_valid(o.node):
 		if o.kind != "gem":
 			broken.append({"node": o.node, "t": now})
@@ -349,7 +358,10 @@ func add_mine(p: Vector3) -> void:
 	n.position = p
 	add_child(n)
 	Models.put(n, Models.mesh("props", "mine"), look.one("many"))
-	var o := {"p": p, "r": 1.3, "h": 1.9, "kind": "drum", "node": n, "dead": false, "back": 0.0, "mine": true, "life": 16.0}
+	var o := {"p": p, "r": 1.3, "h": 1.9, "kind": "drum", "node": n, "dead": false, "back": 0.0, "mine": true, "life": 16.0, "id": mine_n}
+	mine_n += 1
+	if deck:
+		deck.log_it("mine", [o.id, p])
 	drums.append(o)
 	var c := _cell(p)
 	for x in [-1, 0, 1]:
@@ -392,6 +404,8 @@ func tick(dt: float, t: float) -> void:
 				if o.back <= 0.0:
 					o.dead = false
 					o.node.visible = true
+					if deck and o.has("id"):
+						deck.log_it("back", [o.id])
 	if beacon:
 		beacon.visible = gate_open and beam_on
 		beacon.scale.x = 1.0 + 0.25 * sin(t * 6.0)
@@ -399,6 +413,8 @@ func tick(dt: float, t: float) -> void:
 		door.position.y -= dt * 40.0
 
 func open_gate() -> void:
+	if deck:
+		deck.log_it("gate", [])
 	gate_open = true
 
 # ---------------------------------------------------------------- building

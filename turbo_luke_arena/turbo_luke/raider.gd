@@ -536,6 +536,13 @@ func _pose(dt: float) -> void:
 	if shaky() and randf() < dt * 16.0:
 		g.fx.smoke(at + Vector3.UP * 2.0, 1)
 
+## For the replay: a number that says how battered it looks, and putting that back on a copy.
+func wear() -> float:
+	return 0.0
+
+func as_was(_worn: float, dt: float) -> void:
+	_shine(dt)
+
 ## Heat glow, warning flashes and turning wheels.
 func _shine(dt: float) -> void:
 	rolled = fmod(rolled + vel.length() * dt / about.scale * (0.35 if state in ["tumble", "burning"] else 1.0), 6000.0)
