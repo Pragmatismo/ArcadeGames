@@ -243,13 +243,67 @@ func make_arrays() -> void:
 							y = minf(y, -0.7)
 			v[i] = Vector3(p.x, y, p.z)
 			i += 1
-	var ix := PackedInt32Array()
-	for z in n:
-		for x in n:
-			var a := z * (n + 1) + x
-			if keep[a] and keep[a + 1] and keep[a + n + 1] and keep[a + n + 2]:
-				ix.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+	# smooth shading: the slope at each point, from its neighbours
+	var w := n + 1
+	var nr := PackedVector3Array()
+	nr.resize(v.size())
+	for z in w:
+		for x in w:
+			var k := z * w + x
+			var e := v[k + (1 if x < n else 0)].y - v[k - (1 if x > 0 else 0)].y
+			var s := v[k + (w if z < n else 0)].y - v[k - (w if z > 0 else 0)].y
+			nr[k] = Vector3(-e, cell * 2.0, -s).normalized()
+	# cut into blocks, so the ones behind the camera cost nothing. Flat blocks are a simple fan
 	arrays = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = v
-	arrays[Mesh.ARRAY_INDEX] = ix
+	var side := 16
+	for bz in range(0, n, side):
+		for bx in range(0, n, side):
+			var ez := mini(bz + side, n)
+			var ex := mini(bx + side, n)
+			var vs := PackedVector3Array()
+			var ns := PackedVector3Array()
+			var ix := PackedInt32Array()
+			var flat := true
+			var whole := true
+			for z in range(bz, ez + 1):
+				for x in range(bx, ex + 1):
+					var k := z * w + x
+					flat = flat and absf(v[k].y) < 0.001
+					whole = whole and keep[k] == 1
+			if flat and whole:
+				var ring := PackedInt32Array()
+				for x in range(bx, ex):
+					ring.append(bz * w + x)
+				for z in range(bz, ez):
+					ring.append(z * w + ex)
+				for x in range(ex, bx, -1):
+					ring.append(ez * w + x)
+				for z in range(ez, bz, -1):
+					ring.append(z * w + bx)
+				vs.append((v[bz * w + bx] + v[ez * w + ex]) * 0.5)
+				for k in ring:
+					vs.append(v[k])
+				for j in ring.size():
+					ix.append_array([0, 1 + j, 1 + (j + 1) % ring.size()])
+				ns.resize(vs.size())
+				ns.fill(Vector3.UP)
+			else:
+				var wide := ex - bx + 1
+				for z in range(bz, ez + 1):
+					for x in range(bx, ex + 1):
+						vs.append(v[z * w + x])
+						ns.append(nr[z * w + x])
+				for z in ez - bz:
+					for x in ex - bx:
+						var k := (bz + z) * w + bx + x
+						if keep[k] and keep[k + 1] and keep[k + w] and keep[k + w + 1]:
+							var q := z * wide + x
+							ix.append_array([q, q + 1, q + wide, q + 1, q + wide + 1, q + wide])
+			if ix.is_empty():
+				continue
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			a[Mesh.ARRAY_VERTEX] = vs
+			a[Mesh.ARRAY_NORMAL] = ns
+			a[Mesh.ARRAY_INDEX] = ix
+			arrays.append(a)

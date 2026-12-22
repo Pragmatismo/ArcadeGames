@@ -13,6 +13,7 @@ const Terrain = preload("terrain.gd")
 enum {ARENA, TUNNEL, PARK}
 
 var ter # terrain.gd
+var look # look.gd
 var PATH: Array[Vector3] = [Vector3(0, 0, -150), Vector3(0, 0, -480), Vector3(250, 0, -480),
 	Vector3(250, 0, -730), Vector3(30, 0, -730), Vector3(30, 0, -990)]
 var GATE := Vector3.ZERO
@@ -47,8 +48,9 @@ var _skyline := K.mat(Color("2a1140"), 0.35, 1.0)
 func arena_r(a: float) -> float:
 	return ter.edge(a)
 
-func build(zone: int, terrain) -> void:
+func build(zone: int, terrain, looks) -> void:
 	ter = terrain
+	look = looks
 	spec = ter.spec
 	vr = T.v.vert_size
 	rng.seed = 4101 + zone * 77
@@ -417,67 +419,16 @@ func col(k: String, i: int) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
 
 func _ground() -> void:
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode unshaded;
-varying vec3 wp;
-uniform float ring_r=400.0;
-uniform float zigs=34.0;
-uniform float ditch=5.0;
-uniform float lip=1.6;
-uniform vec3 low_c=vec3(0.075,0.035,0.15);
-uniform vec3 high_c=vec3(0.24,0.09,0.27);
-uniform vec3 grid_c=vec3(0.95,0.18,0.62);
-uniform vec3 zig_c=vec3(0.16,0.85,0.8);
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
-	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
-float line(float x, float w){ float d=abs(fract(x-0.5)-0.5); float a=fwidth(x);
-	return (1.0-smoothstep(w,w+a*1.5,d))*clamp(w*4.0/max(a,0.0001),0.0,1.0); }
-void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
-void fragment(){
-	vec2 p=wp.xz;
-	float n=noise(p*0.035)*0.6+noise(p*0.16)*0.4;
-	vec3 c=mix(low_c,high_c,n);
-	float speck=step(0.93,hash(floor(p*0.9)));
-	c=mix(c,high_c*1.75,speck*0.45);
-	float g=max(line(p.x/20.0,0.012),line(p.y/20.0,0.012));
-	c=mix(c,grid_c,g*0.55);
-	float r=length(p); float a=atan(p.y,p.x);
-	float z=abs(fract(a*zigs)-0.5)*14.0;
-	float ring=smoothstep(1.5,0.9,abs(r-ring_r-z+3.5));
-	c=mix(c,zig_c,ring*0.75);
-	// slopes catch the sunset, ditch floors are wet, lips and banks glow at the top
-	vec3 nn=normalize(cross(dFdx(wp),dFdy(wp))); nn*=sign(nn.y);
-	float tilt=1.0-nn.y;
-	float lit=dot(nn,normalize(vec3(0.25,0.35,-0.9)));
-	float slope=smoothstep(0.004,0.05,tilt);
-	c=mix(c,mix(vec3(0.16,0.07,0.33),vec3(0.98,0.36,0.5),clamp(lit*0.75+0.1,0.0,1.0)),slope*0.6);
-	float rib=line((wp.y)/1.6,0.03);
-	c=mix(c,vec3(0.5,0.35,0.95),rib*slope*0.55);
-	float wet=smoothstep(-ditch*0.8,-ditch*0.97,wp.y);
-	float flow=noise(p*vec2(0.22,0.22)+vec2(TIME*0.7,TIME*0.5));
-	c=mix(c,mix(vec3(0.03,0.2,0.32),vec3(0.12,0.62,0.68),flow),wet*0.85);
-	float crest=smoothstep(lip-0.45,lip-0.2,wp.y)*(1.0-smoothstep(lip+0.05,lip+0.3,wp.y));
-	c=mix(c,vec3(1.0,0.78,0.25),crest*0.85);
-	ALBEDO=c;
-}"""
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("ring_r", ter.size * 0.86)
-	m.set_shader_parameter("zigs", roundf(ter.size * 0.86 / 12.0))
-	m.set_shader_parameter("ditch", maxf(ter.depth, 0.5))
-	m.set_shader_parameter("lip", ter.lip)
-	m.set_shader_parameter("low_c", col("ground", 0))
-	m.set_shader_parameter("high_c", col("ground", 1))
-	m.set_shader_parameter("grid_c", col("grid", 0))
-	m.set_shader_parameter("zig_c", col("zig", 0))
+	var m: ShaderMaterial = look.mat("ground", {
+		"ring_r": ter.size * 0.86, "zigs": roundf(ter.size * 0.86 / 12.0),
+		"ditch": maxf(ter.depth, 0.5), "lip": ter.lip,
+		"low_c": col("ground", 0), "high_c": col("ground", 1), "water_c": col("grid", 0).lerp(Vector3(0.1, 0.8, 0.85), 0.75)})
 	if ter.arrays.is_empty():
 		ter.make_arrays()
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ter.arrays)
-	K.put(self, am, m)
+	for a in ter.arrays:
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		K.put(self, am, m)
 	for r in rects:
 		var pm := PlaneMesh.new()
 		pm.size = r.size
@@ -581,6 +532,12 @@ func add_post(p: Vector3, solid := true) -> void:
 	posts.append({"p": p, "r": 0.9 if solid else -5.0, "h": 11.0, "kind": "post", "node": n})
 
 
+## Finishes a mesh with rounded shading.
+func _smooth(st: SurfaceTool) -> ArrayMesh:
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
 ## The quarter pipe all the way round, with a drop-down door over the tunnel mouth.
 func _rim() -> void:
 	var main_st := SurfaceTool.new()
@@ -609,45 +566,13 @@ func _rim() -> void:
 			var tall := 14.0 + 26.0 * absf(sin(i * 1.7)) * absf(sin(i * 0.31))
 			var b := K.put(self, K.box(rng.randf_range(16, 30), tall + vr, 18), _skyline, o0 * (e0 + vr + 26.0 + 16.0 * absf(sin(i * 2.3))) + Vector3.UP * (tall + vr) * 0.5 * 0.9)
 			b.rotation.y = K.yaw_of(o0)
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-uniform float lip=31.0;
-uniform float is_door=0.0;
-uniform vec3 low_c=vec3(0.17,0.06,0.30);
-uniform vec3 high_c=vec3(0.62,0.16,0.50);
-uniform vec3 grid_c=vec3(0.95,0.2,0.62);
-uniform vec3 zig_c=vec3(0.2,0.92,0.85);
-uniform float zigzag=1.0;
-float line(float x, float w){ float d=abs(fract(x-0.5)-0.5); float a=fwidth(x);
-	return (1.0-smoothstep(w,w+a*1.5,d))*clamp(w*4.0/max(a,0.0001),0.0,1.0); }
-void fragment(){
-	float v=UV.y/lip;
-	vec3 c=mix(low_c,high_c,clamp(v,0.0,1.0));
-	c=mix(c,vec3(0.45,0.32,0.95),line(UV.y/6.0,0.025)*0.7);
-	c=mix(c,grid_c,line(UV.x/20.0,0.012)*0.6);
-	float z=abs(fract(UV.x/26.0)-0.5)*2.0;
-	float band=abs(UV.y-lip*0.62-z*5.0);
-	c=mix(c,zig_c,(1.0-smoothstep(0.35,0.6,band))*zigzag);
-	c=mix(c,vec3(1.0,0.8,0.28),smoothstep(lip-1.3,lip-1.1,UV.y));
-	if(is_door>0.5){ float k=step(0.5,fract((UV.x+UV.y)/7.0)); c=mix(vec3(0.16,0.07,0.24),vec3(1.0,0.76,0.2),k*0.85); }
-	ALBEDO=c;
-}"""
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("lip", lip())
-	m.set_shader_parameter("low_c", col("wall", 0))
-	m.set_shader_parameter("high_c", col("wall", 1))
-	m.set_shader_parameter("grid_c", col("grid", 0))
-	m.set_shader_parameter("zig_c", col("zig", 0))
+	var m: ShaderMaterial = look.mat("wall", {"lip": lip(), "low_c": col("wall", 0), "high_c": col("wall", 1)})
 	_wall_mat = m
-	K.put(self, main_st.commit(), m)
-	var dm2 := m.duplicate()
-	dm2.set_shader_parameter("is_door", 1.0)
+	K.put(self, _smooth(main_st), m)
+	var dm2: ShaderMaterial = look.mat("wall", {"lip": lip(), "low_c": col("wall", 0), "high_c": col("wall", 1), "is_door": 1.0})
 	door = Node3D.new()
 	add_child(door)
-	K.put(door, door_st.commit(), dm2)
+	K.put(door, _smooth(door_st), dm2)
 	# frame round the opening
 	for s in [-1.0, 1.0]:
 		K.put(self, K.box(3.0, vr + 4.0, vr + 6.0), K.glow(Color("2a1140")), GATE + Vector3((HALF + 2.0) * s, vr * 0.5, -vr * 0.5 - 6.0))
@@ -691,10 +616,8 @@ func _parks() -> void:
 						st.set_uv(Vector2(w[1], w[0].w + 1.0))
 						st.add_vertex(Vector3(w[0].x, w[0].y, w[0].z))
 				u = u2
-		var m := _wall_mat.duplicate()
-		m.set_shader_parameter("lip", f.v * PI * 0.5 + 1.0)
-		m.set_shader_parameter("zigzag", 0.0)
-		K.put(self, st.commit(), m)
+		var m: ShaderMaterial = look.mat("wall", {"lip": f.v * PI * 0.5 + 1.0, "zigzag": 0.0, "low_c": col("wall", 0), "high_c": col("wall", 1)})
+		K.put(self, _smooth(st), m)
 
 ## One slice through a park wall, from the foot over the lip to the ground outside.
 func _park_cut(f: Dictionary, at: Vector3) -> Array[Vector4]:

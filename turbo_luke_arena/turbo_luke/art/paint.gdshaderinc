@@ -1,0 +1,101 @@
+// Everything solid: bikes, riders, props. The models carry their own paint job:
+//   COLOR.rgb  colour, COLOR.a  how sheltered the spot is
+//   UV         place on the decal sheet (0,0 is plain paint)
+//   UV2.x      0 matte to 1 glossy, 2 chrome. Plus 4 for each moving part: 1 front wheel, 2 back wheel, 3 fan
+//   UV2.y      0 to 1 lit from within, 1 to 2 glows with heat, 2 to 3 flashes as a warning
+#include "look.gdshaderinc"
+uniform sampler2D decals : filter_linear_mipmap_anisotropic, hint_default_transparent;
+uniform vec3 edge_c = vec3(1.0, 0.62, 0.45); // rim light when nothing else is asked for
+uniform float fog = 0.85;
+
+varying vec3 wp;
+varying vec3 wn;
+varying vec4 own; // heat, flash, tint
+
+#ifdef MANY
+varying vec4 hue;
+#else
+instance uniform float heat = 0.0;
+instance uniform float flash = 0.0;
+instance uniform vec4 flash_c = vec4(1.0, 1.0, 1.0, 1.0);
+instance uniform vec4 rim = vec4(0.0); // team colour, and how much of it
+instance uniform vec4 wheels = vec4(0.0); // how far the wheels have rolled, axle height front and back, unused
+instance uniform vec4 axles = vec4(0.0); // z of the front axle, z of the back axle, fan turn, unused
+#endif
+
+vec2 turn(vec2 p, float a) {
+	float s = sin(a);
+	float c = cos(a);
+	return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+void vertex() {
+#ifdef MANY
+	hue = INSTANCE_CUSTOM;
+	own = vec4(0.0);
+	#ifdef SPINNER
+	float a = TIME * 2.4 + INSTANCE_CUSTOM.r * 6.28;
+	VERTEX.xz = turn(VERTEX.xz, a);
+	NORMAL.xz = turn(NORMAL.xz, a);
+	VERTEX.y += sin(TIME * 2.0 + INSTANCE_CUSTOM.r * 6.28) * 0.18;
+	#endif
+#else
+	own = vec4(heat, flash, 0.0, 0.0);
+	float part = floor(UV2.x * 0.25 + 0.01);
+	if (part > 0.5 && part < 2.5) {
+		vec2 hub = part < 1.5 ? vec2(wheels.y, axles.x) : vec2(wheels.z, axles.y);
+		float a = wheels.x / max(hub.x, 0.2);
+		VERTEX.yz = turn(VERTEX.yz - hub, a) + hub;
+		NORMAL.yz = turn(NORMAL.yz, a);
+	} else if (part > 2.5) {
+		// fans turn about their own middle, which is kept in UV
+		VERTEX.xy = turn(VERTEX.xy - UV * 4.0, axles.z) + UV * 4.0;
+		NORMAL.xy = turn(NORMAL.xy, axles.z);
+	}
+#endif
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec3 to = wp - CAMERA_POSITION_WORLD;
+	vec3 v = -normalize(to);
+	vec3 n = normalize(wn);
+	n *= FRONT_FACING ? 1.0 : -1.0;
+	vec3 alb = COLOR.rgb;
+	float part = floor(UV2.x * 0.25 + 0.01);
+	float gloss = UV2.x - part * 4.0;
+	if (part < 0.5 && UV.x + UV.y > 0.0001) {
+		vec4 dc = texture(decals, UV);
+		alb = mix(alb, dc.rgb, dc.a);
+		gloss = mix(gloss, 0.6, dc.a);
+	}
+	vec3 edge = edge_c;
+#ifndef MANY
+	edge = mix(edge, rim.rgb, rim.a);
+#endif
+	vec3 c = airbrush(alb, n, v, gloss, COLOR.a, edge);
+	float e = UV2.y;
+	if (e <= 1.0) {
+		c = mix(c, alb * 1.25 + 0.05, e);
+	} else if (e <= 2.0) {
+		// metal heating up: dull red, orange, gold, white
+		float k = own.x * (e - 1.0) * 1.15;
+		vec3 hot = mix(vec3(0.75, 0.04, 0.02), vec3(1.0, 0.42, 0.06), smoothstep(0.15, 0.5, k));
+		hot = mix(hot, vec3(1.0, 0.88, 0.45), smoothstep(0.45, 0.85, k));
+		hot = mix(hot, vec3(1.0), smoothstep(0.85, 1.1, k));
+		c = mix(c, hot, smoothstep(0.02, 0.45, k));
+	} else {
+#ifndef MANY
+		c = mix(mix(c, alb * 1.25 + 0.05, e - 2.0), flash_c.rgb * 1.3, own.y);
+#endif
+	}
+#ifndef MANY
+	c = mix(c, flash_c.rgb, own.y * flash_c.a * 0.55);
+	// the whole bike starts to glow as it cooks
+	float cook = smoothstep(0.25, 1.0, own.x) * (e <= 1.0 && e > 0.5 ? 0.0 : 1.0);
+	float fr = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 1.5);
+	c += vec3(1.0, 0.30, 0.04) * cook * COOK * (0.35 + fr);
+#endif
+	ALBEDO = finish(hazed(c, to, fog));
+}

@@ -67,8 +67,7 @@ var msg_t := 0.0
 var level := {} # this zone's entry in levels.gd
 var boss = null
 var boss_t := 0.0 # countdown to his entrance
-var sky_mat: ShaderMaterial
-var env: Environment
+var look := preload("look.gd").new()
 var card_t := 0.0 # the level's title card
 var radio_q: Array = [] # [who, words], waiting to be said
 var radio_who := ""
@@ -97,7 +96,7 @@ var invincible := false
 func _ready() -> void:
 	T.setup()
 	_actions()
-	_sky()
+	add_child(look.sky())
 	sfx = Sfx.new()
 	add_child(sfx)
 	fx = Fx.new()
@@ -175,60 +174,6 @@ func _actions() -> void:
 			m.axis_value = list[a][2][1]
 			InputMap.action_add_event(a, m)
 
-func _sky() -> void:
-	var sh := Shader.new()
-	sh.code = """
-shader_type sky;
-uniform vec3 low_c=vec3(1.0,0.36,0.45);
-uniform vec3 mid_c=vec3(0.62,0.12,0.55);
-uniform vec3 top_c=vec3(0.10,0.04,0.26);
-uniform vec3 land_c=vec3(0.17,0.05,0.26);
-void sky(){
-	vec3 d=EYEDIR;
-	float h=clamp(d.y,0.0,1.0);
-	vec3 c=mix(low_c,mid_c,smoothstep(0.0,0.14,h));
-	c=mix(c,top_c,smoothstep(0.1,0.5,h));
-	vec3 s=normalize(vec3(0.0,0.17,-1.0));
-	float r=distance(d,s);
-	float bands=step(0.0,sin((d.y-0.02)*190.0)+0.2+(d.y-0.12)*16.0);
-	float sun=smoothstep(0.182,0.178,r)*bands;
-	c=mix(c,mix(vec3(1.0,0.22,0.55),vec3(1.0,0.86,0.35),smoothstep(0.02,0.33,d.y)),sun);
-	c+=vec3(0.5,0.12,0.3)*exp(-r*3.2)*0.55;
-	vec2 g=floor(vec2(atan(d.x,d.z),d.y)*130.0);
-	c+=step(0.9965,fract(sin(dot(g,vec2(12.9,78.2)))*43758.5))*smoothstep(0.2,0.5,h);
-	float a=atan(d.x,d.z);
-	float m=0.035+0.022*abs(fract(a*5.0)-0.5)*2.0+0.02*abs(fract(a*11.3+0.3)-0.5);
-	c=mix(c,land_c,step(d.y,m));
-	COLOR=c;
-}"""
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	sky_mat = sm
-	var sky := Sky.new()
-	sky.sky_material = sm
-	env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b08ae0")
-	env.ambient_light_energy = 0.75
-	env.fog_enabled = true
-	env.fog_light_color = Color("7a2468")
-	env.fog_density = 0.0009
-	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.95
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38, 160, 0)
-	sun.light_color = Color("ffc6a0")
-	sun.light_energy = 1.1
-	add_child(sun)
-
 # ---------------------------------------------------------------- flow
 
 func new_game(from := 1) -> void:
@@ -254,16 +199,6 @@ func skip_to(z: int) -> void:
 func radio(who: String, words: String) -> void:
 	radio_q.append([who, words])
 
-func _colours() -> void:
-	var c: Array = level.sky
-	for i in 3:
-		var k := Color(c[i])
-		sky_mat.set_shader_parameter(["low_c", "mid_c", "top_c"][i], Vector3(k.r, k.g, k.b))
-	var w := Color(level.wall[0])
-	sky_mat.set_shader_parameter("land_c", Vector3(w.r, w.g, w.b))
-	env.fog_light_color = Color(c[1]).darkened(0.25)
-	env.ambient_light_color = Color(c[1]).lerp(Color("cdb8f0"), 0.65)
-
 ## Works out the next zone's ground in the background so there is no pause at the end of a dash.
 func _prepare(z: int) -> void:
 	_finish_job()
@@ -282,7 +217,7 @@ func _exit_tree() -> void:
 
 func _load_zone(sp: float) -> void:
 	level = Levels.of(zone)
-	_colours()
+	look.wear(level)
 	boss = null
 	boss_t = 4.0
 	radio_q = level.radio.duplicate()
@@ -309,7 +244,7 @@ func _load_zone(sp: float) -> void:
 	if not fits:
 		next_ter = Terrain.new()
 		next_ter.setup(T.v.arena_size, zone, T.v.ditch_depth, level)
-	world.build(zone, next_ter)
+	world.build(zone, next_ter, look)
 	var y := -PI / 2.0
 	phase = "zone"
 	kills = 0

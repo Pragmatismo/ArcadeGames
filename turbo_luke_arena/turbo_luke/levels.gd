@@ -6,6 +6,8 @@ extends RefCounted
 ## half: a half-pipe. r half the floor width, half its half length, turn its direction (degrees)
 ## boss: which boss waits here. soft: scales the damage his crew do.
 ## wave: rollers you can pump over. box: a flat-topped jump.
+## Colours: sky low, middle, top; sun top, bottom; haze is the horizon away from the sun;
+## cloud lit, dark; shade is what shadows lean towards; zig is the painted zigzag.
 
 const LEVELS := [
 	{
@@ -17,7 +19,8 @@ const LEVELS := [
 		"waves": [{"at": [410, -20], "turn": 0, "half": 85, "w": 20}, {"at": [-410, -20], "turn": 0, "half": 85, "w": 20}],
 		"boxes": [{"at": [165, 0], "top": 9, "side": 17, "h": 6}, {"at": [-165, 0], "top": 9, "side": 17, "h": 6}],
 		"stuff": {"ramps": 16, "posts": 30, "rocks": 9, "walls": 20, "towers": 14, "bars": 8, "drums": 24},
-		"sky": ["ff5c73", "9e1f8c", "1a0a42"], "ground": ["130926", "3d1745"], "grid": "f22e9e", "zig": "29d9cc", "wall": ["2b0f4d", "9e2980"],
+		"sky": ["ff7a4d", "c0257f", "170a3f"], "sun": ["ffe27a", "ff2f7e"], "haze": "7a2a8a", "cloud": ["ffd0a0", "54186c"], "shade": "4a2a8c",
+		"ground": ["0c0620", "2a1046"], "grid": "ff2f9e", "zig": "35e6d5", "wall": ["240c44", "8f2580"],
 	},
 	{
 		"name": "THE DRAINS", "kills": 5, "size": 9,
@@ -29,7 +32,8 @@ const LEVELS := [
 		"waves": [{"at": [300, 280], "turn": 47, "half": 80, "w": 18}, {"at": [-300, 280], "turn": -47, "half": 80, "w": 18}],
 		"boxes": [],
 		"stuff": {"ramps": 18, "posts": 32, "rocks": 7, "walls": 16, "towers": 12, "bars": 10, "drums": 24},
-		"sky": ["ff9a5c", "1f8c8c", "08244a"], "ground": ["061a26", "17404d"], "grid": "2ee6f2", "zig": "ff7a3d", "wall": ["0b2f4d", "2196a0"],
+		"sky": ["ffbf85", "2aa7a5", "06203f"], "sun": ["fff0b0", "ff7a5c"], "haze": "1d6f86", "cloud": ["ffd9b0", "14506b"], "shade": "1f5a8c",
+		"ground": ["041520", "0d3442"], "grid": "2ee6f2", "zig": "ff7a3d", "wall": ["082a42", "1d8a94"],
 	},
 	{
 		"name": "SCRAPHEAP SKATEPARK", "kills": 8, "size": 10,
@@ -46,7 +50,8 @@ const LEVELS := [
 		"waves": [{"at": [0, 270], "turn": 90, "half": 80, "w": 22}, {"at": [0, -270], "turn": 90, "half": 80, "w": 22}],
 		"boxes": [],
 		"stuff": {"ramps": 12, "posts": 30, "rocks": 4, "walls": 16, "towers": 12, "bars": 6, "drums": 20},
-		"sky": ["ffd15c", "d9417a", "3a1060"], "ground": ["1f0f1c", "573046"], "grid": "ffc93c", "zig": "35e6d5", "wall": ["47153f", "d9588a"],
+		"sky": ["ffc95c", "e0457e", "3a1060"], "sun": ["fff6c8", "ff8a3d"], "haze": "a03a7a", "cloud": ["ffedc0", "8a2f6a"], "shade": "6a2f8c",
+		"ground": ["1a0b22", "47233f"], "grid": "ffb52e", "zig": "35e6d5", "wall": ["42133a", "c94c80"],
 	},
 	{
 		"name": "MISSILE ROW", "kills": 12, "size": 11,
@@ -58,7 +63,8 @@ const LEVELS := [
 		"waves": [{"at": [160, -300], "turn": 62, "half": 80, "w": 20}],
 		"boxes": [{"at": [-150, 230], "top": 11, "side": 19, "h": 7}, {"at": [160, 285], "top": 11, "side": 19, "h": 7}, {"at": [-190, -270], "top": 11, "side": 19, "h": 7}],
 		"stuff": {"ramps": 14, "posts": 34, "rocks": 5, "walls": 34, "towers": 24, "bars": 8, "drums": 30},
-		"sky": ["ff3d3d", "6a1f9e", "0a0a2e"], "ground": ["0f0a24", "33205c"], "grid": "ff4d5e", "zig": "ffc93c", "wall": ["1a1147", "6a3dd9"],
+		"sky": ["ff4a3d", "5a1fa8", "07071f"], "sun": ["ffb06b", "ff1f4e"], "haze": "3a2a8a", "cloud": ["ff8a7a", "1f1456"], "shade": "2f2f9c",
+		"ground": ["070818", "1b1d4a"], "grid": "3d7bff", "zig": "ffc93c", "wall": ["141040", "4c34b8"],
 	},
 	{
 		"name": "CHARLIE'S PIT", "kills": 0, "size": 5, "boss": "charlie", "soft": 0.7,
@@ -68,7 +74,8 @@ const LEVELS := [
 		"parks": [{"kind": "bowl", "at": [0, 0], "r": 105, "v": 20, "skirt": 52, "mouths": [0, 90, 180, 270]}],
 		"waves": [], "boxes": [{"at": [235, 235], "top": 11, "side": 19, "h": 7}, {"at": [-235, 235], "top": 11, "side": 19, "h": 7}, {"at": [235, -235], "top": 11, "side": 19, "h": 7}, {"at": [-235, -235], "top": 11, "side": 19, "h": 7}],
 		"stuff": {"ramps": 8, "posts": 30, "rocks": 0, "walls": 10, "towers": 34, "bars": 0, "drums": 18},
-		"sky": ["ffb52e", "c22a12", "2b0508"], "ground": ["1f0a08", "5c2014"], "grid": "ff7a1f", "zig": "ffe08a", "wall": ["45100c", "d9481f"],
+		"sky": ["ffb52e", "c22a12", "240408"], "sun": ["fff0b0", "ff5a1f"], "haze": "8a2010", "cloud": ["ffb46a", "3c0a10"], "shade": "5c1a3c",
+		"ground": ["140506", "3a120c"], "grid": "ff7a1f", "zig": "ffe08a", "wall": ["3a0d0a", "bf3c1a"],
 	},
 ]
 
