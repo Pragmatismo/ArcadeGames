@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.simulation import BattleConfig, Locust, Simulation
+from LocustWar.simulation import BattleConfig, Locust, Simulation
 
 
 def defenders():

@@ -11,14 +11,14 @@ field and helper artwork is rendered locally. No network service is needed.
 From the repository root, with Python 3.10 or newer:
 
 ```sh
-python -m pip install -r minigames/LocustWar/requirements.txt
-python -m minigames.LocustWar
+python -m pip install -r LocustWar/requirements.txt
+python -m LocustWar
 ```
 
 The script launcher is equivalent:
 
 ```sh
-python minigames/LocustWar/main.py
+python LocustWar/main.py
 ```
 
 Pillow is the only third-party runtime dependency. The interface also requires
@@ -29,7 +29,7 @@ fails. Run the game in a graphical desktop session.
 For a reproducible demo calculation without a display:
 
 ```sh
-python -m minigames.LocustWar --headless --rows 6 --cols 6 --locusts 120 --seed 42 --export battle.json
+python -m LocustWar --headless --rows 6 --cols 6 --locusts 120 --seed 42 --export battle.json
 ```
 
 The headless command uses a built-in formation, prints the final result, and
@@ -43,7 +43,7 @@ write a progression profile.
 Use `--profile PATH` with either desktop launcher to keep a separate save:
 
 ```sh
-python -m minigames.LocustWar --profile work/locust-war-profile.json
+python -m LocustWar --profile work/locust-war-profile.json
 ```
 
 ## Play
@@ -242,7 +242,7 @@ applying a candidate preset.
 For larger reproducible experiments, use the display-free command:
 
 ```sh
-python -m minigames.LocustWar.workbench --propose --levels 1-12 --seeds 11,23,37 --heldout-seeds 101,103,107 --output work/my-cone-study
+python -m LocustWar.workbench --propose --levels 1-12 --seeds 11,23,37 --heldout-seeds 101,103,107 --output work/my-cone-study
 ```
 
 New studies use shared training, capped ordinary attacks and the group-skill
@@ -252,7 +252,7 @@ revision. The separate `balance_system` experiment keeps an explicit uncapped
 control for its historical comparisons. Recheck the promoted campaign witnesses:
 
 ```sh
-python -m minigames.LocustWar.validate_live --output work/live-verification.json
+python -m LocustWar.validate_live --output work/live-verification.json
 ```
 
 Omitting `--balance` uses shipped defaults. Add `--balance PATH` to study a
@@ -283,7 +283,7 @@ search does not establish impossibility, and untested seeds are not guaranteed.
 The workbench's proposed curve and numerical candidates remain review-only.
 
 To re-run every retained solution, including its preceding clears and purchase
-history, use `python -m minigames.LocustWar.workbench --verify-report PATH/report.json`.
+history, use `python -m LocustWar.workbench --verify-report PATH/report.json`.
 This verification command writes no files.
 
 ## Action and replay
@@ -422,7 +422,7 @@ profile.
 From the repository root:
 
 ```sh
-python -m unittest discover -s minigames/LocustWar/tests -v
+python -m unittest discover -s LocustWar/tests -v
 ```
 
 The simulation, progression, economy, and balancing model are independent of

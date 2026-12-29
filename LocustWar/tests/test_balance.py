@@ -5,8 +5,8 @@ import random
 import tempfile
 import unittest
 
-from minigames.LocustWar.balance import BalanceSettings, PARAMS, roll
-from minigames.LocustWar.simulation import BattleConfig, Locust, Simulation
+from LocustWar.balance import BalanceSettings, PARAMS, roll
+from LocustWar.simulation import BattleConfig, Locust, Simulation
 
 
 def fixed_settings(**changes):

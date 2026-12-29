@@ -5,10 +5,10 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from minigames.LocustWar.art import Assets, FieldRenderer
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.dev_visuals import BalanceBoard, CREATURES
-from minigames.LocustWar.render_cache import Camera, PixelCanvas
+from LocustWar.art import Assets, FieldRenderer
+from LocustWar.balance import BalanceSettings
+from LocustWar.dev_visuals import BalanceBoard, CREATURES
+from LocustWar.render_cache import Camera, PixelCanvas
 
 
 class BalanceFieldTests(unittest.TestCase):
@@ -96,7 +96,7 @@ class BalanceFieldTests(unittest.TestCase):
         self.assertLess(locust[-1][0], locust[0][0])
 
     def test_all_metrics_and_specials_draw_on_a_planted_board(self):
-        from minigames.LocustWar.dev_mode import METRIC_NAMES
+        from LocustWar.dev_mode import METRIC_NAMES
         board, settings = self.board(), BalanceSettings()
         for metric in METRIC_NAMES:
             for kind in ('chicken', 'dragon', 'locust', 'water', 'catapult', 'caller'):
@@ -106,7 +106,7 @@ class BalanceFieldTests(unittest.TestCase):
                     self.assertTrue(board.details)
 
     def test_extreme_valid_radii_clip_without_rescaling_or_overflow(self):
-        from minigames.LocustWar.balance import PARAMS
+        from LocustWar.balance import PARAMS
         settings, board = BalanceSettings(), self.board(zoom=1)
         for key in ('creature.chicken.range', 'creature.chicken.vision', 'creature.chicken.attack_area',
                     'base.range', 'base.vision', 'upgrade.speed.3', 'upgrade.awareness.3', 'upgrade.machine'):
@@ -126,7 +126,7 @@ class BalanceFieldTests(unittest.TestCase):
         self.assertTrue(any(math.isclose(radius, preview['radius']*1.2) for radius in bounds))
 
     def test_attack_cone_pixels_match_the_shared_engine_geometry(self):
-        from minigames.LocustWar.simulation import in_cone
+        from LocustWar.simulation import in_cone
         board = self.board(zoom=1)
         board.draw(BalanceSettings(), 'attack_area')
         origin, facing = (3, 3), (1, 0)
@@ -140,7 +140,7 @@ class BalanceFieldTests(unittest.TestCase):
                                  (angle, point))
 
     def test_swept_cone_pixels_follow_the_path_facing_instead_of_a_full_capsule(self):
-        from minigames.LocustWar.simulation import swept_cone_contains
+        from LocustWar.simulation import swept_cone_contains
         board = self.board(zoom=1)
         board.draw(BalanceSettings(), 'attack_area')
         path, radius, angle = [(2,3), (4,3)], .8, 60

@@ -3,9 +3,9 @@ from dataclasses import asdict
 import math
 import unittest
 
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.catalog import UNITS
-from minigames.LocustWar.simulation import BattleConfig, Locust, Simulation, in_cone, swept_cone_contains
+from LocustWar.balance import BalanceSettings
+from LocustWar.catalog import UNITS
+from LocustWar.simulation import BattleConfig, Locust, Simulation, in_cone, swept_cone_contains
 
 
 class ConeAttackTests(unittest.TestCase):

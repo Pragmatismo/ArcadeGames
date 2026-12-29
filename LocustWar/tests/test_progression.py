@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.catalog import APPARATUS, UNITS
-from minigames.LocustWar.progression import Profile, campaign_config
-from minigames.LocustWar.simulation import BattleConfig
+from LocustWar.balance import BalanceSettings
+from LocustWar.catalog import APPARATUS, UNITS
+from LocustWar.progression import Profile, campaign_config
+from LocustWar.simulation import BattleConfig
 
 
 class ProfileTests(unittest.TestCase):
@@ -140,7 +140,7 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(self.profile.save())
         before = self.path.read_bytes()
         balance = self.profile.manure
-        with patch("minigames.LocustWar.progression.os.replace", side_effect=OSError("disk unavailable")):
+        with patch("LocustWar.progression.os.replace", side_effect=OSError("disk unavailable")):
             self.assertFalse(self.profile.unlock("duck"))
         self.assertNotIn("duck", self.profile.unlocked)
         self.assertEqual(self.profile.manure, balance)
@@ -195,7 +195,7 @@ class ProfileTests(unittest.TestCase):
         trained = dict(speed=3, appetite=3, awareness=3, machine=True)
         original = json.dumps({"manure": 5, "upgrades": {"chicken": trained, "guinea": trained}}).encode()
         self.path.write_bytes(original)
-        with patch("minigames.LocustWar.progression.os.replace", side_effect=OSError("read-only disk")):
+        with patch("LocustWar.progression.os.replace", side_effect=OSError("read-only disk")):
             loaded = Profile(self.path)
         self.assertIsNotNone(loaded.last_error)
         self.assertEqual(self.path.read_bytes(), original)
@@ -209,7 +209,7 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(self.profile.save())
         original = self.profile._state()
         content = self.path.read_bytes()
-        with patch("minigames.LocustWar.progression.os.replace", side_effect=OSError("full disk")):
+        with patch("LocustWar.progression.os.replace", side_effect=OSError("full disk")):
             self.assertFalse(self.profile.upgrade_training("appetite"))
         self.assertEqual(self.profile._state(), original)
         self.assertEqual(self.path.read_bytes(), content)
@@ -244,7 +244,7 @@ class ProfileTests(unittest.TestCase):
             if Path(target) == balance_path:
                 raise OSError("balance file locked")
             return replace(source, target)
-        with patch("minigames.LocustWar.progression.os.replace", side_effect=fail_balance):
+        with patch("LocustWar.progression.os.replace", side_effect=fail_balance):
             self.assertFalse(self.profile.reset(balance_path))
         self.assertEqual(self.profile._state(), original)
         for path, content in files.items():

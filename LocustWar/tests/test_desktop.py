@@ -10,11 +10,11 @@ import tkinter as tk
 import unittest
 from uuid import uuid4
 
-from minigames.LocustWar.catalog import UNITS, APPARATUS
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.progression import Profile
-from minigames.LocustWar.simulation import BattleConfig, Simulation
-from minigames.LocustWar.ui import GameApp
+from LocustWar.catalog import UNITS, APPARATUS
+from LocustWar.balance import BalanceSettings
+from LocustWar.progression import Profile
+from LocustWar.simulation import BattleConfig, Simulation
+from LocustWar.ui import GameApp
 
 
 def descendants(widget):
@@ -109,7 +109,7 @@ class DesktopSmokeTest(unittest.TestCase):
                 movie_directory = app.movie.path.parent
                 position = app.clock.position()
                 photo = app.movie_photo
-                with patch('minigames.LocustWar.ui.bake_replay', side_effect=AssertionError('Rerasterized a cached board')):
+                with patch('LocustWar.ui.bake_replay', side_effect=AssertionError('Rerasterized a cached board')):
                     app._zoom(1.25)
                     root.update()
                     self.assertGreater(app.renderer.layout['cell'], cell)
@@ -247,18 +247,18 @@ class DesktopSmokeTest(unittest.TestCase):
                 settings = app.settings_window
                 reset = next(b for b in buttons(settings) if b.cget('text') == 'Start new game')
                 before = app.profile._state()
-                with patch('minigames.LocustWar.ui.messagebox.askyesno', return_value=False):
+                with patch('LocustWar.ui.messagebox.askyesno', return_value=False):
                     reset.invoke()
                 self.assertEqual(app.profile._state(), before)
                 self.assertTrue(settings.winfo_exists())
                 with patch.object(app.profile, 'reset', return_value=False), \
-                        patch('minigames.LocustWar.ui.messagebox.askyesno', return_value=True), \
-                        patch('minigames.LocustWar.ui.messagebox.showerror') as error:
+                        patch('LocustWar.ui.messagebox.askyesno', return_value=True), \
+                        patch('LocustWar.ui.messagebox.showerror') as error:
                     reset.invoke()
                 self.assertEqual(error.call_count, 1)
                 self.assertEqual(app.profile._state(), before)
                 self.assertEqual(app.state, 'replay')
-                with patch('minigames.LocustWar.ui.messagebox.askyesno', return_value=True):
+                with patch('LocustWar.ui.messagebox.askyesno', return_value=True):
                     reset.invoke()
                 root.update()
                 self.assertFalse(settings.winfo_exists())

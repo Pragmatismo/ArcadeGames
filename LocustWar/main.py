@@ -7,8 +7,8 @@ from pathlib import Path
 import sys
 
 if __package__ in (None, ""):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from minigames.LocustWar.simulation import BattleConfig, Simulation
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from LocustWar.simulation import BattleConfig, Simulation
 else:
     from .simulation import BattleConfig, Simulation
 
@@ -28,7 +28,7 @@ def main():
     if not 1 <= args.locusts <= 2000:
         parser.error("locusts must be between 1 and 2000")
     if args.headless:
-        from minigames.LocustWar.replay import result_summary, write_replay
+        from LocustWar.replay import result_summary, write_replay
         cfg = BattleConfig(rows=args.rows, cols=args.cols, locusts=args.locusts, seed=args.seed)
         placements = [{"kind": "guinea" if i == 0 else "chicken", "row": i % 3,
                        "lane": ((i//3)+(i%3)*max(1, (args.rows-1)//3)) % (args.rows-1)}
@@ -43,7 +43,7 @@ def main():
         return
     try:
         import tkinter as tk
-        from minigames.LocustWar.ui import GameApp
+        from LocustWar.ui import GameApp
         root = tk.Tk()
         GameApp(root, profile_path=args.profile)
         root.mainloop()

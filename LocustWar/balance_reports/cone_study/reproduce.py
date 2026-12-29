@@ -9,11 +9,11 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[3]))
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.catalog import UNITS
-from minigames.LocustWar.simulation import BattleConfig, Simulation
-from minigames.LocustWar.workbench import run_suite, write_reports
+sys.path.insert(0, str(HERE.parents[2]))
+from LocustWar.balance import BalanceSettings
+from LocustWar.catalog import UNITS
+from LocustWar.simulation import BattleConfig, Simulation
+from LocustWar.workbench import run_suite, write_reports
 
 
 def main():

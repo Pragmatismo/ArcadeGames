@@ -1,6 +1,6 @@
 """Apparatus-free, deterministic balance experiments. This module never applies settings.
 
-Run ``python -m minigames.LocustWar.workbench --help``. Campaign traces earn only
+Run ``python -m LocustWar.workbench --help``. Campaign traces earn only
 actual first-clear rewards and stop when none of the tested formations can pass.
 No progression profile is loaded, saved or awarded by this tool.
 """

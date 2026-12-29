@@ -1,9 +1,9 @@
 """Cached replay overlays must show the same forward footprint as combat."""
 import unittest
 
-from minigames.LocustWar.art import Assets, FieldRenderer, field_layout
-from minigames.LocustWar.cone_geometry import revealed_path
-from minigames.LocustWar.simulation import in_cone, swept_cone_contains
+from LocustWar.art import Assets, FieldRenderer, field_layout
+from LocustWar.cone_geometry import revealed_path
+from LocustWar.simulation import in_cone, swept_cone_contains
 
 
 class OverlayCanvas:

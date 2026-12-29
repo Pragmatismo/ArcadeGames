@@ -128,8 +128,8 @@ and individual checks are in [verification.json](verification.json).
 From the repository root:
 
 ```sh
-python -m minigames.LocustWar.workbench --verify-report minigames/LocustWar/balance_reports/cone_study/validation_report.json
-python minigames/LocustWar/balance_reports/cone_study/reproduce.py --experiment validation --output work/reproduced-cone-validation
+python -m LocustWar.workbench --verify-report LocustWar/balance_reports/cone_study/validation_report.json
+python LocustWar/balance_reports/cone_study/reproduce.py --experiment validation --output work/reproduced-cone-validation
 ```
 
 `reproduce.py` also supports `factorial` and `role-probe`. Outputs must use a new

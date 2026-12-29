@@ -112,8 +112,8 @@ for the checks and [manifest.json](manifest.json) for source/artifact hashes.
 From the repository root:
 
 ```sh
-python -m minigames.LocustWar.balance_system --output work/new-role-system-study
-python -m minigames.LocustWar.balance_system --verify minigames/LocustWar/balance_reports/role_system/report.json.gz
+python -m LocustWar.balance_system --output work/new-role-system-study
+python -m LocustWar.balance_system --verify LocustWar/balance_reports/role_system/report.json.gz
 ```
 
 The code refuses to overwrite a study directory and checks the recorded

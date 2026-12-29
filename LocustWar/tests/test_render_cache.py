@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from minigames.LocustWar.render_cache import (
+from LocustWar.render_cache import (
     Camera, FrameArchive, FrameReader, PlaybackClock, RenderCancelled, Stamp, bake_replay,
 )
-from minigames.LocustWar.replay import PackedFrames
+from LocustWar.replay import PackedFrames
 
 
 def scene(turn):
@@ -80,7 +80,7 @@ class RenderCacheTests(unittest.TestCase):
             def temporary(*args, **kwargs):
                 kwargs['dir'] = directory
                 return original(*args, **kwargs)
-            with patch('minigames.LocustWar.render_cache.tempfile.TemporaryDirectory', side_effect=temporary):
+            with patch('LocustWar.render_cache.tempfile.TemporaryDirectory', side_effect=temporary):
                 with self.assertRaises(RenderCancelled):
                     bake_replay([scene(0),scene(1),scene(2)],3,3,2,Camera(320,250),
                                 lambda done,total: event.set(), event)
@@ -134,7 +134,7 @@ class FullBoardViewTests(unittest.TestCase):
             fit = movie.project_view(Camera(80,60), {'left':20.,'top':10.,'cell':10.})
             zoom = movie.project_view(Camera(80,60,2.), {'left':0.,'top':0.,'cell':40.})
             pan = movie.project_view(Camera(80,60,2.,80,80), {'left':0.,'top':0.,'cell':40.})
-            with patch('minigames.LocustWar.render_cache.FieldRenderer.draw', side_effect=AssertionError('rerendered')):
+            with patch('LocustWar.render_cache.FieldRenderer.draw', side_effect=AssertionError('rerendered')):
                 fit_packet = movie.decode_view(0,fit)
                 zoom_packet = movie.decode_view(0,zoom)
                 pan_packet = movie.decode_view(0,pan)
@@ -201,7 +201,7 @@ class FullBoardViewTests(unittest.TestCase):
         finally: movie.close()
 
     def test_resolution_control_saves_whole_fit_board_independent_of_camera(self):
-        from minigames.LocustWar.art import field_layout
+        from LocustWar.art import field_layout
         for scale in (.5,2.):
             camera = Camera(400,300,3.,600,400)
             movie = bake_replay([scene(0)],3,3,0,camera,resolution_scale=scale)

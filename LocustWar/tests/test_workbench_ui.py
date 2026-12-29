@@ -8,14 +8,14 @@ import tkinter as tk
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.ui import GameApp
+from LocustWar.balance import BalanceSettings
+from LocustWar.ui import GameApp
 
 
 @unittest.skipIf(sys.platform.startswith('linux') and not os.environ.get('DISPLAY'), 'requires a desktop DISPLAY')
 class WorkbenchDesktopTest(unittest.TestCase):
     def test_real_study_writes_reports_and_preserves_preset_and_profile(self):
-        from minigames.LocustWar.workbench import run_suite
+        from LocustWar.workbench import run_suite
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             preset_path = directory/'profile.balance.json'
@@ -43,7 +43,7 @@ class WorkbenchDesktopTest(unittest.TestCase):
                 study.level_var.set('1')
                 study.seeds_var.set('1')
                 study.compare_var.set(False)
-                with patch('minigames.LocustWar.workbench.run_suite', side_effect=limited_study):
+                with patch('LocustWar.workbench.run_suite', side_effect=limited_study):
                     study.run()
                     deadline = time.monotonic()+45
                     while study.running:

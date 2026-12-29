@@ -10,11 +10,11 @@ from tkinter import font as tkfont
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.balance import BalanceSettings, CREATURE_KINDS, PREDATOR_KINDS
-from minigames.LocustWar.catalog import APPARATUS
-from minigames.LocustWar.dev_mode import ENTITY_NAMES, METRIC_NAMES, run_trial
-from minigames.LocustWar.progression import Profile
-from minigames.LocustWar.ui import GameApp
+from LocustWar.balance import BalanceSettings, CREATURE_KINDS, PREDATOR_KINDS
+from LocustWar.catalog import APPARATUS
+from LocustWar.dev_mode import ENTITY_NAMES, METRIC_NAMES, run_trial
+from LocustWar.progression import Profile
+from LocustWar.ui import GameApp
 
 
 def descendants(widget):
@@ -127,7 +127,7 @@ class DevModeDesktopTests(unittest.TestCase):
                 update()
                 lab = app.dev_window
                 self.assertEqual(lab.draft.get(key), 9)
-                with patch("minigames.LocustWar.dev_mode.messagebox.showerror") as showerror:
+                with patch("LocustWar.dev_mode.messagebox.showerror") as showerror:
                     for invalid in ("nan", "not a number", "-1"):
                         lab.editor_vars[key].set(invalid)
                         self.assertFalse(lab.apply_to_game())

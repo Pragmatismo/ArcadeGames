@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 import unittest
 
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.balance_system import ResearchSimulation, RoleSimulation, TrainingState, evaluate, formation, run_campaigns, verify_campaign
-from minigames.LocustWar.catalog import UNITS
-from minigames.LocustWar.simulation import BattleConfig, Locust, Simulation
+from LocustWar.balance import BalanceSettings
+from LocustWar.balance_system import ResearchSimulation, RoleSimulation, TrainingState, evaluate, formation, run_campaigns, verify_campaign
+from LocustWar.catalog import UNITS
+from LocustWar.simulation import BattleConfig, Locust, Simulation
 
 
 class BalanceSystemTests(unittest.TestCase):

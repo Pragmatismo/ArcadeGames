@@ -6,12 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.art import FieldRenderer, water_jet_span
-from minigames.LocustWar.navigation import CORE_RADIUS, PADDING, segment_distance
-from minigames.LocustWar.progression import Profile
-from minigames.LocustWar.replay import PackedFrames, interpolate_frame, write_replay
-from minigames.LocustWar.report import SPECIES_COLORS
-from minigames.LocustWar.simulation import BattleConfig, BattleResult, Locust, Simulation
+from LocustWar.art import FieldRenderer, water_jet_span
+from LocustWar.navigation import CORE_RADIUS, PADDING, segment_distance
+from LocustWar.progression import Profile
+from LocustWar.replay import PackedFrames, interpolate_frame, write_replay
+from LocustWar.report import SPECIES_COLORS
+from LocustWar.simulation import BattleConfig, BattleResult, Locust, Simulation
 
 
 class NavigationTests(unittest.TestCase):

@@ -143,7 +143,7 @@ eleven formations measures discoverable solutions, not player win probability.
 
 ## Historical prototype experiment
 
-`python -m minigames.LocustWar.balance_system --output work/new-system-study`
+`python -m LocustWar.balance_system --output work/new-system-study`
 compares three explicit rulesets on the same pressure table and stat preset:
 
 1. Revised purchase priorities, but training benefits Chicken only (control).

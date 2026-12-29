@@ -2,8 +2,8 @@
 import unittest
 import hashlib
 
-from minigames.LocustWar.art import Assets, FieldRenderer
-from minigames.LocustWar.catalog import APPARATUS, STAT_NAMES, UNITS
+from LocustWar.art import Assets, FieldRenderer
+from LocustWar.catalog import APPARATUS, STAT_NAMES, UNITS
 
 
 class CatalogTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class CatalogTests(unittest.TestCase):
                          ["water dish", "hanging bowl", "water fountain", "water turret", "robo turret"])
 
     def test_empty_field_has_no_header_footer_or_apparatus_level_text(self):
-        from minigames.LocustWar.render_cache import Camera, PixelCanvas
+        from LocustWar.render_cache import Camera, PixelCanvas
         class TextCanvas(PixelCanvas):
             def __init__(self, camera):
                 super().__init__(camera)
@@ -61,7 +61,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(canvas.texts, [])
 
     def test_fit_field_uses_the_vertical_space_without_label_margins(self):
-        from minigames.LocustWar.art import field_layout
+        from LocustWar.art import field_layout
         layout = field_layout(1400, 500, 6, 6)
         self.assertLessEqual(layout['top'], 8.001)
         self.assertGreaterEqual(layout['bottom'], 491.999)

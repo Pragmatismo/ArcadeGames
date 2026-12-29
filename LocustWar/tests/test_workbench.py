@@ -7,10 +7,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from minigames.LocustWar.balance import BalanceSettings
-from minigames.LocustWar.catalog import UNITS
-from minigames.LocustWar.progression import Profile
-from minigames.LocustWar.workbench import (
+from LocustWar.balance import BalanceSettings
+from LocustWar.catalog import UNITS
+from LocustWar.progression import Profile
+from LocustWar.workbench import (
     DEFAULT_FORMATIONS, EconomyState, WorkbenchCancelled, audit_economy,
     build_formation, proposed_campaign_config, propose_candidates, render_markdown,
     run_suite, upgrade_report_proofs, verify_solution, write_reports,

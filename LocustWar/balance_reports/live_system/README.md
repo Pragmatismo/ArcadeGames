@@ -15,7 +15,7 @@ profile before the battle, purchases, expected outcome and reward.
 Reproduce from the repository root:
 
 ```sh
-python -m minigames.LocustWar.validate_live --output work/live-verification.json
+python -m LocustWar.validate_live --output work/live-verification.json
 ```
 
 The command opens only temporary profiles and preserves existing output files.
